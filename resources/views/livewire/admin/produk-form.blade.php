@@ -239,19 +239,19 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                     <label for="pf-stok-etalase" class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Stok Etalase (Pajangan) *</label>
-                    <input id="pf-stok-etalase" type="number" wire:model.live.debounce.250ms="stok_etalase" class="w-full text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-zinc-900 dark:text-zinc-100" />
+                    <input id="pf-stok-etalase" type="number" min="0" wire:model.live.debounce.250ms="stok_etalase" class="w-full text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-zinc-900 dark:text-zinc-100" />
                     @error('stok_etalase') <span class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</span> @enderror
                 </div>
 
                 <div>
                     <label for="pf-stok-gudang" class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Stok Gudang (Cadangan) *</label>
-                    <input id="pf-stok-gudang" type="number" wire:model.live.debounce.250ms="stok_gudang" class="w-full text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-zinc-900 dark:text-zinc-100" />
+                    <input id="pf-stok-gudang" type="number" min="0" wire:model.live.debounce.250ms="stok_gudang" class="w-full text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-zinc-900 dark:text-zinc-100" />
                     @error('stok_gudang') <span class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</span> @enderror
                 </div>
 
                 <div>
                     <label for="pf-min-stok" class="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Batas Minimum Stok (Peringatan) *</label>
-                    <input id="pf-min-stok" type="number" wire:model="min_stok" class="w-full text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-zinc-900 dark:text-zinc-100" />
+                    <input id="pf-min-stok" type="number" min="0" wire:model="min_stok" class="w-full text-sm font-mono tabular-nums rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-zinc-900 dark:text-zinc-100" />
                     <span class="text-xs text-zinc-600 dark:text-zinc-400">Sistem memberi peringatan jika total &le; batas ini.</span>
                     @error('min_stok') <span class="text-xs text-rose-600 dark:text-rose-400">{{ $message }}</span> @enderror
                 </div>
