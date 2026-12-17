@@ -16,7 +16,7 @@ class UserSeeder extends Seeder
     {
         // 1. Akun Admin Utama
         User::updateOrCreate(
-            ['email' => 'admin@mapos.test'],
+            ['email' => 'admin@mapos.com'],
             [
                 'name' => 'Administrator MaPOS',
                 'password' => Hash::make('password'),
@@ -27,7 +27,7 @@ class UserSeeder extends Seeder
 
         // 2. Akun Kasir 1: Choerul Nuril Huda
         User::updateOrCreate(
-            ['email' => 'choerul@mapos.test'],
+            ['email' => 'choerul@mapos.com'],
             [
                 'name' => 'Choerul Nuril Huda',
                 'password' => Hash::make('password'),
@@ -38,7 +38,7 @@ class UserSeeder extends Seeder
 
         // 3. Akun Kasir 2: Raihaan Adian
         User::updateOrCreate(
-            ['email' => 'raihaan@mapos.test'],
+            ['email' => 'raihaan@mapos.com'],
             [
                 'name' => 'Raihaan Adian',
                 'password' => Hash::make('password'),

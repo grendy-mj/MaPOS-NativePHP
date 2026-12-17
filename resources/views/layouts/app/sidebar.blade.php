@@ -48,9 +48,6 @@
                 <flux:sidebar.item icon="users" :href="route('admin.pelanggan.index')" :current="request()->routeIs('admin.pelanggan.*')" wire:navigate>
                     Pelanggan & Piutang
                 </flux:sidebar.item>
-                <flux:sidebar.item icon="truck" :href="route('admin.dropshipper.index')" :current="request()->routeIs('admin.dropshipper.*')" wire:navigate>
-                    Mitra Dropshipper
-                </flux:sidebar.item>
                 <flux:sidebar.item icon="arrow-uturn-left" :href="route('admin.retur.index')" :current="request()->routeIs('admin.retur.*')" wire:navigate>
                     Retur Barang
                 </flux:sidebar.item>

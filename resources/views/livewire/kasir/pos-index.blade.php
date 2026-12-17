@@ -405,37 +405,6 @@
                 @endif
             </div>
 
-            <!-- Kartu Mode Dropshipper (OSPOS-style) -->
-            <div class="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 shadow-xs space-y-2">
-                <div class="flex items-center justify-between">
-                    <label for="pos-is-dropship" class="flex items-center gap-2 cursor-pointer text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-                        <input id="pos-is-dropship" type="checkbox" wire:model.live="isDropship" class="rounded border-zinc-300 dark:border-zinc-600 accent-emerald-700 text-emerald-700 focus:ring-emerald-600" />
-                        <span>Kirim via Dropshipper</span>
-                    </label>
-                    @if($isDropship)
-                    <button type="button" wire:click="clearDropship" class="text-[11px] text-rose-600 dark:text-rose-400 hover:underline">Hapus</button>
-                    @endif
-                </div>
-
-                @if($isDropship)
-                <div class="space-y-2 pt-1 border-t border-zinc-100 dark:border-zinc-800 text-xs">
-                    <div>
-                        <select aria-label="Pilih Pengirim Dropshipper" wire:model.live="selectedDropshipperId" class="w-full py-1.5 px-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100">
-                            <option value="">-- Pilih Pengirim (Dropshipper) * --</option>
-                            @foreach($activeDropshippers as $drp)
-                            <option value="{{ $drp->id }}">
-                                {{ $drp->nama }}@if((float)$drp->diskon_khusus > 0) (Diskon {{ number_format((float)$drp->diskon_khusus, 1) }}%)@endif
-                            </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <input type="text" aria-label="Nama Penerima Paket" wire:model="dropshipPenerimaNama" placeholder="Nama Penerima Paket *" class="w-full py-1.5 px-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400" />
-                    <input type="text" aria-label="Telepon Penerima" wire:model="dropshipPenerimaTelepon" placeholder="Telepon Penerima (Opsional)" class="w-full py-1.5 px-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400" />
-                    <textarea aria-label="Alamat Pengiriman Lengkap" wire:model="dropshipPenerimaAlamat" rows="2" placeholder="Alamat Pengiriman Lengkap..." class="w-full py-1.5 px-2 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 dark:placeholder:text-zinc-400"></textarea>
-                </div>
-                @endif
-            </div>
-
             <!-- Card Utama Total Tagihan -->
             <div class="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-4 shadow-xs space-y-4">
                 <div class="text-center pb-3 border-b border-zinc-200 dark:border-zinc-800">
@@ -455,12 +424,6 @@
                     <div class="flex items-center justify-between text-rose-600 dark:text-rose-400">
                         <span>Potongan Diskon</span>
                         <span class="font-mono tabular-nums">- Rp {{ number_format($totalDiskon, 0, ',', '.') }}</span>
-                    </div>
-                    @endif
-                    @if($diskonDropship > 0)
-                    <div class="flex items-center justify-between text-emerald-700 dark:text-emerald-400">
-                        <span>Diskon Dropship</span>
-                        <span class="font-mono tabular-nums">- Rp {{ number_format($diskonDropship, 0, ',', '.') }}</span>
                     </div>
                     @endif
                     @if($potonganPoin > 0)
@@ -798,19 +761,8 @@
     @if($lastSale)
     @php $storeProfile = \App\Models\StoreProfile::getProfile(); @endphp
 
-    @if($lastSale->is_dropship)
-    <div class="no-print flex items-center gap-2 p-1 bg-zinc-100 dark:bg-zinc-800 rounded-lg text-xs">
-        <button type="button" wire:click="$set('receiptPrintMode', 'struk')" class="flex-1 py-1.5 px-2 rounded-md font-semibold transition {{ $receiptPrintMode === 'struk' ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs' : 'text-zinc-600 dark:text-zinc-400' }}">
-            Struk Penjualan
-        </button>
-        <button type="button" wire:click="$set('receiptPrintMode', 'label')" class="flex-1 py-1.5 px-2 rounded-md font-semibold transition {{ $receiptPrintMode === 'label' ? 'bg-white dark:bg-zinc-900 text-emerald-700 dark:text-emerald-400 shadow-xs' : 'text-zinc-600 dark:text-zinc-400' }}">
-            Label Pengiriman Dropship
-        </button>
-    </div>
-    @endif
-
     <!-- Area Preview / Cetak Struk (Thermal 58mm/80mm) -->
-    <div id="receipt-print-area" class="{{ $lastSale->is_dropship && $receiptPrintMode === 'label' ? 'hidden' : '' }} p-4 bg-white text-zinc-900 border border-dashed border-zinc-300 rounded shadow-inner font-mono text-xs leading-relaxed space-y-2">
+    <div id="receipt-print-area" class="p-4 bg-white text-zinc-900 border border-dashed border-zinc-300 rounded shadow-inner font-mono text-xs leading-relaxed space-y-2">
         <!-- Header Toko -->
         <div class="text-center space-y-0.5 pb-2 border-b border-dashed border-zinc-400">
             <div class="text-base font-bold tracking-wider">{{ $storeProfile->nama_toko }}</div>
@@ -910,42 +862,6 @@
             <div>{{ $storeProfile->footer_struk ?: 'Barang yang sudah dibeli tidak dapat ditukar/dikembalikan' }}</div>
         </div>
     </div>
-
-    @if($lastSale->is_dropship)
-    <!-- Area Preview / Cetak Label Pengiriman Dropship (Tanpa Identitas Toko & Tanpa Harga) -->
-    <div id="dropship-label-print-area" class="{{ $receiptPrintMode === 'label' ? '' : 'hidden' }} p-4 bg-white text-zinc-900 border-2 border-zinc-800 rounded font-mono text-xs leading-relaxed space-y-2">
-        <div class="text-center pb-2 border-b-2 border-zinc-800">
-            <div class="text-sm font-black uppercase tracking-wider">LABEL PENGIRIMAN DROPSHIP</div>
-            <div class="text-[11px] font-bold">No. Transaksi: {{ $lastSale->no_transaksi }}</div>
-        </div>
-        <div class="pb-2 border-b border-dashed border-zinc-400 space-y-0.5">
-            <div class="text-[10px] uppercase font-bold text-zinc-500">PENGIRIM (DROPSHIPPER):</div>
-            <div class="font-bold text-sm">{{ $lastSale->dropshipper?->nama ?? 'Dropshipper' }}</div>
-            @if($lastSale->dropshipper?->telepon)
-            <div class="text-[11px]">Telp: {{ $lastSale->dropshipper->telepon }}</div>
-            @endif
-        </div>
-        <div class="pb-2 border-b border-dashed border-zinc-400 space-y-0.5">
-            <div class="text-[10px] uppercase font-bold text-zinc-500">KEPADA (PENERIMA):</div>
-            <div class="font-bold text-sm">{{ $lastSale->dropship_penerima_nama }}</div>
-            @if($lastSale->dropship_penerima_telepon)
-            <div class="text-[11px]">Telp: {{ $lastSale->dropship_penerima_telepon }}</div>
-            @endif
-            @if($lastSale->dropship_penerima_alamat)
-            <div class="text-[11px] whitespace-normal">{{ $lastSale->dropship_penerima_alamat }}</div>
-            @endif
-        </div>
-        <div class="space-y-1">
-            <div class="text-[10px] uppercase font-bold text-zinc-500">ISI PAKET ({{ $lastSale->items->sum('qty') }} PCS):</div>
-            @foreach($lastSale->items as $item)
-            <div class="flex justify-between text-[11px]">
-                <span>{{ $item->nama_produk }}</span>
-                <span class="font-bold">x{{ $item->qty }}</span>
-            </div>
-            @endforeach
-        </div>
-    </div>
-    @endif
     @endif
 
     <!-- Tombol Aksi Modal Struk -->
@@ -967,16 +883,6 @@
                 Transaksi Baru
             </flux:button>
             <div class="flex flex-wrap items-center gap-2">
-                @if($lastSale?->is_dropship)
-                <flux:button
-                    type="button"
-                    onclick="const s = document.getElementById('pos-paper-size')?.value || '{{ $defaultPaper }}'; window.printThermalReceipt('dropship-label-print-area', s);"
-                    variant="subtle"
-                    size="sm"
-                    icon="truck">
-                    Cetak Label Dropship
-                </flux:button>
-                @endif
                 <flux:button
                     type="button"
                     onclick="const s = document.getElementById('pos-paper-size')?.value || '{{ $defaultPaper }}'; window.printThermalReceipt('receipt-print-area', s);"

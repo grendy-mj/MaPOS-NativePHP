@@ -8,8 +8,8 @@
             <flux:input wire:model="name" label="Nama Lengkap" type="text" required autofocus autocomplete="name" />
 
             <div>
-                <flux:input wire:model="email" label="Email" type="email" required autocomplete="email" />
-
+                <flux:input wire:model="email" label="Email" type="email" disabled autocomplete="email" />
+                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Email login dikunci untuk menjaga konsistensi sinkronisasi antara Web dan Desktop.</p>
             </div>
 
             <div class="flex items-center gap-4">

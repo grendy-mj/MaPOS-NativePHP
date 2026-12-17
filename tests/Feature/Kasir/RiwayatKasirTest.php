@@ -137,11 +137,9 @@ test('kasir can reset date filter with setToday and reprint dropship label', fun
         ->call('setToday')
         ->assertSet('filterDate', now()->format('Y-m-d'))
         ->assertSee('TRX-KASIR-DRP-01')
-        ->assertSee('Dropship: Mitra Kasir Dropship')
         ->call('showReceipt', $otherSale->id)
         ->assertSet('showReceiptModal', false)
         ->call('showReceipt', $sale->id)
         ->assertSet('showReceiptModal', true)
-        ->assertSee('Cetak Label Dropship')
-        ->assertSee('Budi Penerima Kasir');
+        ->assertSee('Cetak Struk Sekarang');
 });

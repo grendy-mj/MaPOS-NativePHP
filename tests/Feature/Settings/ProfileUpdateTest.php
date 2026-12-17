@@ -25,6 +25,8 @@ class ProfileUpdateTest extends TestCase
 
         $this->actingAs($user);
 
+        $originalEmail = $user->email;
+
         $response = Livewire::test(Profile::class)
             ->set('name', 'Test User')
             ->set('email', 'test@example.com')
@@ -35,13 +37,14 @@ class ProfileUpdateTest extends TestCase
         $user->refresh();
 
         $this->assertEquals('Test User', $user->name);
-        $this->assertEquals('test@example.com', $user->email);
-        $this->assertNull($user->email_verified_at);
+        $this->assertEquals($originalEmail, $user->email);
+        $this->assertNotNull($user->email_verified_at);
     }
 
-    public function test_email_is_stored_in_lowercase_so_the_user_can_still_log_in(): void
+    public function test_email_is_locked_and_unchanged_when_updating_profile(): void
     {
         $user = User::factory()->create();
+        $originalEmail = $user->email;
 
         $this->actingAs($user);
 
@@ -49,31 +52,29 @@ class ProfileUpdateTest extends TestCase
             ->set('name', 'Test User')
             ->set('email', 'Test@Example.com')
             ->call('updateProfileInformation')
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSet('email', $originalEmail);
 
-        $this->assertEquals('test@example.com', $user->refresh()->email);
-
-        $this->post(route('logout'));
-
-        $this->post(route('login.store'), [
-            'email' => 'Test@Example.com',
-            'password' => 'password',
-        ]);
-
-        $this->assertAuthenticatedAs($user);
+        $this->assertEquals($originalEmail, $user->refresh()->email);
     }
 
-    public function test_email_must_be_unique_regardless_of_case(): void
+    public function test_email_cannot_be_changed_to_another_users_email(): void
     {
         User::factory()->create(['email' => 'taken@example.com']);
 
-        $this->actingAs(User::factory()->create());
+        $user = User::factory()->create();
+        $originalEmail = $user->email;
+
+        $this->actingAs($user);
 
         Livewire::test(Profile::class)
             ->set('name', 'Test User')
             ->set('email', 'Taken@Example.com')
             ->call('updateProfileInformation')
-            ->assertHasErrors(['email']);
+            ->assertHasNoErrors()
+            ->assertSet('email', $originalEmail);
+
+        $this->assertEquals($originalEmail, $user->refresh()->email);
     }
 
     public function test_email_verification_status_is_unchanged_when_email_address_is_unchanged(): void

@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Customer;
-use App\Models\Dropshipper;
 use App\Models\Employee;
 use App\Models\Jabatan;
 use App\Models\StoreProfile;
@@ -52,8 +51,8 @@ class MasterOperasionalSeeder extends Seeder
         $jabatanKasir = Jabatan::where('kode_jabatan', 'JBT-0002')->first();
         $jabatanGudang = Jabatan::where('kode_jabatan', 'JBT-0003')->first();
 
-        $choerulUser = User::where('email', 'choerul@mapos.test')->first();
-        $raihaanUser = User::where('email', 'raihaan@mapos.test')->first();
+        $choerulUser = User::where('email', 'choerul@mapos.com')->first();
+        $raihaanUser = User::where('email', 'raihaan@mapos.com')->first();
 
         if ($jabatanKasir) {
             Employee::updateOrCreate(
@@ -162,17 +161,6 @@ class MasterOperasionalSeeder extends Seeder
                 'nama_kontak' => 'Ibu Sari',
                 'alamat' => 'Jl. Raya Gudang Peluru No. 5',
                 'catatan' => 'Supplier ATK & kebutuhan rumah tangga',
-            ]
-        );
-
-        Dropshipper::firstOrCreate(
-            ['kode_dropshipper' => 'DRP-0101'],
-            [
-                'nama' => 'Berkah Mart Reseller',
-                'telepon' => '0857-7777-1234',
-                'alamat' => 'Jl. Ahmad Yani No. 20',
-                'diskon_khusus' => 5.0,
-                'status_aktif' => true,
             ]
         );
     }

@@ -70,12 +70,15 @@ class PenggunaIndex extends Component
 
         $rules = [
             'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:150', $emailUnique],
             'role' => ['required', Rule::in([UserRole::Admin->value, UserRole::Kasir->value])],
             'password' => $this->isEditing
                 ? ['nullable', 'string', 'min:6']
                 : ['required', 'string', 'min:6'],
         ];
+
+        if (! $this->isEditing) {
+            $rules['email'] = ['required', 'email', 'max:150', $emailUnique];
+        }
 
         $this->validate($rules, [
             'name.required' => 'Nama pengguna wajib diisi.',
@@ -96,7 +99,6 @@ class PenggunaIndex extends Component
 
             $data = [
                 'name' => trim($this->name),
-                'email' => strtolower(trim($this->email)),
                 'role' => UserRole::from($this->role),
             ];
 

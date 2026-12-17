@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Once;
 
 /**
@@ -144,6 +145,25 @@ class StoreProfile extends Model
         $sanitized = substr((string) preg_replace('/[^A-Z0-9]/', '', strtoupper($branchId)), 0, 8);
 
         return $sanitized !== '' ? $sanitized : null;
+    }
+
+    public static function logoUrl(): ?string
+    {
+        try {
+            $profile = static::getProfile();
+            $path = (string) ($profile->logo_path ?? '');
+            if ($path === '' || ! str_starts_with($path, 'store-logos/') || str_contains($path, '..')) {
+                return null;
+            }
+
+            if (! Storage::disk('local')->exists($path)) {
+                return null;
+            }
+
+            return route('store-logo', ['v' => $profile->updated_at?->timestamp ?? 0]);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**

@@ -60,7 +60,17 @@ class SyncBatchApplier
             'status' => 'success',
             'server_time' => now()->toIso8601String(),
             'count' => $products->count(),
-            'users' => User::query()->select(['name', 'email', 'role', 'updated_at'])->get()->toArray(),
+            'users' => User::query()
+                ->select(['name', 'email', 'role', 'password', 'updated_at'])
+                ->get()
+                ->map(fn (User $user): array => [
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $user->role?->value ?? (string) $user->role,
+                    'password' => $user->password,
+                    'updated_at' => $user->updated_at?->toIso8601String(),
+                ])
+                ->toArray(),
             'golongans' => $applySince(Golongan::withTrashed())->get()->toArray(),
             'products' => $products->toArray(),
             'jabatans' => $applySince(Jabatan::withTrashed())->get()->toArray(),
@@ -860,6 +870,10 @@ class SyncBatchApplier
                 continue;
             }
 
+            $incomingPassword = (is_string($row['password'] ?? null) && password_get_info($row['password'])['algo'] !== null)
+                ? $row['password']
+                : null;
+
             $user = User::whereRaw('LOWER(email) = ?', [strtolower((string) $row['email'])])->first();
             if ($user) {
                 if ($this->isIncomingOlderThanExisting($row, $user)) {
@@ -868,17 +882,22 @@ class SyncBatchApplier
                     continue;
                 }
 
-                $this->saveSyncedRecord($user, [
+                $attributes = [
                     'name' => $row['name'] ?? $user->name,
                     'role' => $row['role'] ?? $user->role,
-                ], $row, false);
+                ];
+                if ($incomingPassword !== null) {
+                    $attributes['password'] = $incomingPassword;
+                }
+
+                $this->saveSyncedRecord($user, $attributes, $row, false);
             } else {
                 $newUser = new User;
                 $this->saveSyncedRecord($newUser, [
                     'name' => $row['name'] ?? 'Staff MaPOS',
                     'email' => $row['email'],
                     'role' => $row['role'] ?? 'kasir',
-                    'password' => Hash::make(Str::random(24)),
+                    'password' => $incomingPassword ?? Hash::make(Str::random(24)),
                     'email_verified_at' => now(),
                 ], $row, false);
             }

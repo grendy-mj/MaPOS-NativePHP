@@ -6,7 +6,6 @@ use App\Livewire\Admin\LaporanPenjualan;
 use App\Livewire\Admin\ProfilToko;
 use App\Livewire\Kasir\RiwayatPenjualan;
 use App\Models\Customer;
-use App\Models\Dropshipper;
 use App\Models\Employee;
 use App\Models\Jabatan;
 use App\Models\Product;
@@ -14,6 +13,8 @@ use App\Models\Sale;
 use App\Models\StoreProfile;
 use App\Models\Supplier;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -130,7 +131,35 @@ test('database seeder seeds master operasional tables idempotently', function ()
     expect(Employee::count())->toBeGreaterThanOrEqual(2);
     expect(Customer::count())->toBeGreaterThanOrEqual(2);
     expect(Supplier::count())->toBeGreaterThanOrEqual(2);
-    expect(Dropshipper::count())->toBeGreaterThanOrEqual(1);
     expect(Product::count())->toBeGreaterThanOrEqual(15);
     expect(StoreProfile::count())->toBe(1);
+});
+
+test('admin can upload and remove custom store logo via profil toko', function () {
+    Storage::fake('local');
+
+    $admin = User::where('role', UserRole::Admin)->first();
+    $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    $file = UploadedFile::fake()->createWithContent('logo.png', $pngBytes);
+
+    Livewire::actingAs($admin)
+        ->test(ProfilToko::class)
+        ->set('logo', $file)
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $profile = StoreProfile::getProfile()->fresh();
+    expect($profile->logo_path)->toStartWith('store-logos/');
+    Storage::disk('local')->assertExists($profile->logo_path);
+
+    $this->get(route('store-logo'))->assertOk();
+
+    Livewire::actingAs($admin)
+        ->test(ProfilToko::class)
+        ->call('removeLogo')
+        ->assertHasNoErrors();
+
+    expect(StoreProfile::getProfile()->fresh()->logo_path)->toBeNull();
+    Storage::disk('local')->assertMissing($profile->logo_path);
+    $this->get(route('store-logo'))->assertNotFound();
 });

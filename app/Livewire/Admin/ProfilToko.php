@@ -5,14 +5,18 @@ namespace App\Livewire\Admin;
 use App\Models\StoreProfile;
 use App\Services\EscPosReceiptService;
 use Flux\Flux;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 #[Layout('layouts.app')]
 #[Title('Profil Toko - MaPOS')]
 class ProfilToko extends Component
 {
+    use WithFileUploads;
+
     public string $nama_toko = '';
 
     public string $slogan = '';
@@ -33,6 +37,10 @@ class ProfilToko extends Component
 
     public int $kasir_max_refund = 50000;
 
+    public $logo = null;
+
+    public ?string $currentLogoPath = null;
+
     public function mount(): void
     {
         $profile = StoreProfile::getProfile();
@@ -47,6 +55,7 @@ class ProfilToko extends Component
         $this->ukuran_kertas = $profile->ukuran_kertas ?? '58mm';
         $this->escpos_printer_name = $profile->escpos_printer_name ?? '';
         $this->kasir_max_refund = (int) ($profile->kasir_max_refund ?? 50000);
+        $this->currentLogoPath = $profile->logo_path;
     }
 
     public function rules(): array
@@ -77,6 +86,7 @@ class ProfilToko extends Component
                 },
             ],
             'kasir_max_refund' => ['required', 'integer', 'min:0'],
+            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ];
     }
 
@@ -90,6 +100,9 @@ class ProfilToko extends Component
             'kasir_max_refund.required' => 'Batas maksimal refund kasir wajib diisi.',
             'kasir_max_refund.integer' => 'Batas maksimal refund kasir harus berupa angka bulat.',
             'kasir_max_refund.min' => 'Batas maksimal refund kasir tidak boleh negatif.',
+            'logo.image' => 'File logo harus berupa gambar.',
+            'logo.mimes' => 'Format logo harus PNG, JPG, JPEG, atau WebP.',
+            'logo.max' => 'Ukuran logo maksimal 2 MB.',
         ];
     }
 
@@ -101,10 +114,40 @@ class ProfilToko extends Component
             : null;
 
         $profile = StoreProfile::getProfile();
+
+        if ($this->logo) {
+            if ($profile->logo_path && str_starts_with($profile->logo_path, 'store-logos/') && Storage::disk('local')->exists($profile->logo_path)) {
+                Storage::disk('local')->delete($profile->logo_path);
+            }
+
+            $storedPath = $this->logo->store('store-logos', 'local');
+            $validated['logo_path'] = $storedPath;
+            $this->currentLogoPath = $storedPath;
+            $this->logo = null;
+        }
+
+        unset($validated['logo']);
         $profile->update($validated);
 
         try {
             Flux::toast(variant: 'success', text: 'Profil toko dan format struk berhasil diperbarui.');
+        } catch (\Throwable) {
+        }
+    }
+
+    public function removeLogo(): void
+    {
+        $profile = StoreProfile::getProfile();
+        if ($profile->logo_path && str_starts_with($profile->logo_path, 'store-logos/') && Storage::disk('local')->exists($profile->logo_path)) {
+            Storage::disk('local')->delete($profile->logo_path);
+        }
+
+        $profile->update(['logo_path' => null]);
+        $this->currentLogoPath = null;
+        $this->logo = null;
+
+        try {
+            Flux::toast(variant: 'success', text: 'Logo aplikasi berhasil dihapus.');
         } catch (\Throwable) {
         }
     }

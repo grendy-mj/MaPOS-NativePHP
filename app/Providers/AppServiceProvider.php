@@ -56,13 +56,7 @@ class AppServiceProvider extends ServiceProvider
                 return null;
             }
 
-            $rule = Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols();
-
-            return config('nativephp-internal.running') ? $rule : $rule->uncompromised();
+            return Password::min(6);
         });
     }
 }

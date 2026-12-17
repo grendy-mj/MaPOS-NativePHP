@@ -15,6 +15,52 @@
         <!-- FORM PENGATURAN PROFIL TOKO (lg:col-span-7) -->
         <form wire:submit="save" class="lg:col-span-7 space-y-4">
 
+            <!-- Card: Logo Aplikasi -->
+            <div class="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-xs p-4 space-y-3">
+                <div class="flex items-center gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">
+                    <flux:icon name="photo" class="size-4 text-zinc-600 dark:text-zinc-400" />
+                    <h2 class="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wide">
+                        Logo Aplikasi
+                    </h2>
+                </div>
+
+                @php $currentLogoUrl = \App\Models\StoreProfile::logoUrl(); @endphp
+                <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div class="flex size-16 shrink-0 items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 overflow-hidden">
+                        @if($logo)
+                            <img src="{{ $logo->temporaryUrl() }}" alt="Preview logo baru" class="size-full object-contain" />
+                        @elseif($currentLogoUrl)
+                            <img src="{{ $currentLogoUrl }}" alt="Logo toko" class="size-full object-contain" />
+                        @else
+                            <flux:icon name="photo" class="size-6 text-zinc-400" />
+                        @endif
+                    </div>
+
+                    <div class="flex-1 space-y-1.5">
+                        <label for="pt-logo" class="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                            Unggah Logo Baru (PNG, JPG, WebP, maks. 2 MB):
+                        </label>
+                        <input
+                            id="pt-logo"
+                            type="file"
+                            wire:model="logo"
+                            accept="image/png,image/jpeg,image/webp"
+                            class="block w-full text-xs text-zinc-600 dark:text-zinc-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-zinc-100 file:text-zinc-800 hover:file:bg-zinc-200 dark:file:bg-zinc-800 dark:file:text-zinc-200 dark:hover:file:bg-zinc-700" />
+                        <div class="flex items-center gap-3">
+                            <p class="text-[11px] text-zinc-600 dark:text-zinc-400">Tampil di sidebar dan halaman login. Klik <strong>Simpan Profil Toko</strong> setelah memilih gambar.</p>
+                            @if($currentLogoUrl)
+                                <flux:button type="button" wire:click="removeLogo" wire:confirm="Hapus logo kustom dan kembali ke teks?" variant="ghost" size="xs" class="text-rose-600 dark:text-rose-400 shrink-0">
+                                    Hapus Logo
+                                </flux:button>
+                            @endif
+                        </div>
+                        @error('logo')
+                            <p class="text-xs text-rose-600 dark:text-rose-400 font-mono">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
+            </div>
+
             <!-- Card: Identitas Utama Toko -->
             <div class="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-xs p-4 space-y-3">
                 <div class="flex items-center gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">

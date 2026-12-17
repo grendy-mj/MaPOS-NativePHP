@@ -3,7 +3,6 @@
 use App\Livewire\Admin\BarcodeGenerator;
 use App\Livewire\Admin\BarcodePrintLabel;
 use App\Livewire\Admin\Dashboard as AdminDashboard;
-use App\Livewire\Admin\DropshipperIndex;
 use App\Livewire\Admin\GolonganIndex;
 use App\Livewire\Admin\JabatanIndex;
 use App\Livewire\Admin\KaryawanIndex;
@@ -24,9 +23,22 @@ use App\Livewire\Admin\StokRiwayat;
 use App\Livewire\Admin\SyncIndex;
 use App\Livewire\Kasir\PosIndex as KasirPosIndex;
 use App\Livewire\Kasir\RiwayatPenjualan;
+use App\Models\StoreProfile;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Mechanisms\FrontendAssets\FrontendAssets;
 use Livewire\Mechanisms\HandleRequests\EndpointResolver;
+
+Route::get('/store-logo', function () {
+    $path = (string) (StoreProfile::getProfile()->logo_path ?? '');
+    if ($path === '' || ! str_starts_with($path, 'store-logos/') || str_contains($path, '..') || ! Storage::disk('local')->exists($path)) {
+        abort(404);
+    }
+
+    return Storage::disk('local')->response($path, null, [
+        'Cache-Control' => 'no-cache, must-revalidate',
+    ]);
+})->name('store-logo');
 
 Route::get('/', function () {
     if (auth()->check()) {
@@ -63,7 +75,6 @@ Route::middleware(['auth', 'role:admin'])
         Route::get('/pembelian/create', PembelianForm::class)->name('pembelian.create');
         Route::get('/pengeluaran', PengeluaranIndex::class)->name('pengeluaran.index');
         Route::get('/pelanggan', PelangganIndex::class)->name('pelanggan.index');
-        Route::get('/dropshipper', DropshipperIndex::class)->name('dropshipper.index');
         Route::get('/retur', ReturIndex::class)->name('retur.index');
         Route::get('/jabatan', JabatanIndex::class)->name('jabatan.index');
         Route::get('/karyawan', KaryawanIndex::class)->name('karyawan.index');

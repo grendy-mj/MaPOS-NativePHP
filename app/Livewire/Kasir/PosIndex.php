@@ -4,7 +4,6 @@ namespace App\Livewire\Kasir;
 
 use App\Models\CashShift;
 use App\Models\Customer;
-use App\Models\Dropshipper;
 use App\Models\Employee;
 use App\Models\Product;
 use App\Models\Sale;
@@ -73,19 +72,6 @@ class PosIndex extends Component
     public int $poinDipakai = 0;
 
     public float $potonganPoin = 0;
-
-    // Mode Order Dropshipper
-    public bool $isDropship = false;
-
-    public ?string $selectedDropshipperId = null;
-
-    public string $dropshipPenerimaNama = '';
-
-    public string $dropshipPenerimaTelepon = '';
-
-    public string $dropshipPenerimaAlamat = '';
-
-    public float $diskonDropship = 0;
 
     public string $receiptPrintMode = 'struk';
 
@@ -640,33 +626,6 @@ class PosIndex extends Component
         $this->calculateTotals();
     }
 
-    public function updatedIsDropship(bool $value): void
-    {
-        if (! $value) {
-            $this->clearDropship();
-
-            return;
-        }
-
-        $this->calculateTotals();
-    }
-
-    public function updatedSelectedDropshipperId(): void
-    {
-        $this->calculateTotals();
-    }
-
-    public function clearDropship(): void
-    {
-        $this->isDropship = false;
-        $this->selectedDropshipperId = null;
-        $this->dropshipPenerimaNama = '';
-        $this->dropshipPenerimaTelepon = '';
-        $this->dropshipPenerimaAlamat = '';
-        $this->diskonDropship = 0;
-        $this->calculateTotals();
-    }
-
     public function clearCart(): void
     {
         $this->cart = [];
@@ -692,15 +651,6 @@ class PosIndex extends Component
         $this->subtotal = $subtotal;
         $this->totalDiskon = $totalDiskon;
         $rawTotal = max(0, $subtotal - $totalDiskon);
-
-        $this->diskonDropship = 0;
-        if ($this->isDropship && $this->selectedDropshipperId && $rawTotal > 0) {
-            $dropshipper = Dropshipper::find($this->selectedDropshipperId);
-            if ($dropshipper && (float) $dropshipper->diskon_khusus > 0) {
-                $this->diskonDropship = (float) round($rawTotal * ((float) $dropshipper->diskon_khusus / 100), 0);
-                $rawTotal = max(0, $rawTotal - $this->diskonDropship);
-            }
-        }
 
         $this->poinDipakai = 0;
         $this->potonganPoin = 0;
@@ -844,34 +794,6 @@ class PosIndex extends Component
             return;
         }
 
-        if ($this->isDropship) {
-            if (! $this->selectedDropshipperId) {
-                try {
-                    Flux::toast(variant: 'danger', text: 'Pilih mitra dropshipper pengirim terlebih dahulu.');
-                } catch (\Throwable) {
-                }
-
-                return;
-            }
-
-            if (blank($this->dropshipPenerimaNama)) {
-                try {
-                    Flux::toast(variant: 'danger', text: 'Nama penerima paket dropship wajib diisi.');
-                } catch (\Throwable) {
-                }
-
-                return;
-            }
-        }
-
-        $dropshipData = $this->isDropship ? [
-            'is_dropship' => true,
-            'dropshipper_id' => $this->selectedDropshipperId,
-            'penerima_nama' => trim($this->dropshipPenerimaNama),
-            'penerima_telepon' => filled($this->dropshipPenerimaTelepon) ? trim($this->dropshipPenerimaTelepon) : null,
-            'penerima_alamat' => filled($this->dropshipPenerimaAlamat) ? trim($this->dropshipPenerimaAlamat) : null,
-        ] : [];
-
         try {
             $sale = $saleService->processSale(
                 auth()->user(),
@@ -883,15 +805,13 @@ class PosIndex extends Component
                 $this->paymentMethod,
                 $this->selectedCustomerId,
                 $this->poinDipakai,
-                $this->potonganPoin,
-                $dropshipData
+                $this->potonganPoin
             );
 
             $this->lastSaleId = $sale->id;
             $this->receiptPrintMode = 'struk';
             $this->clearCart();
             $this->clearCustomer();
-            $this->clearDropship();
             $this->resetMidtransState();
             $this->showPaymentModal = false;
             $this->showReceiptModal = true;
@@ -911,7 +831,7 @@ class PosIndex extends Component
 
         $lastSale = null;
         if ($this->lastSaleId) {
-            $lastSale = Sale::with(['items', 'kasir', 'cashShift', 'customer', 'dropshipper'])
+            $lastSale = Sale::with(['items', 'kasir', 'cashShift', 'customer'])
                 ->when(! $isAdmin, fn ($q) => $q->where('kasir_id', auth()->id()))
                 ->find($this->lastSaleId);
         }
@@ -981,12 +901,6 @@ class PosIndex extends Component
                 ->get()
             : collect();
 
-        $activeDropshippers = $this->isDropship
-            ? Dropshipper::where('status_aktif', true)
-                ->orderBy('nama')
-                ->get()
-            : collect();
-
         return view('livewire.kasir.pos-index', [
             'lastSale' => $lastSale,
             'selectedCustomer' => $selectedCustomer,
@@ -994,7 +908,6 @@ class PosIndex extends Component
             'midtransConfigured' => app(MidtransService::class)->isConfigured(),
             'isAdmin' => $isAdmin,
             'activeEmployees' => $activeEmployees,
-            'activeDropshippers' => $activeDropshippers,
             'activeShift' => $activeShift,
             'saldoAwal' => $saldoAwal,
             'totalPenjualanShift' => $totalPenjualanShift,

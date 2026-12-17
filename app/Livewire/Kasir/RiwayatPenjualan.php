@@ -73,13 +73,13 @@ class RiwayatPenjualan extends Component
         $totalTransaksi = (int) ($summary?->total_transaksi ?? 0);
 
         $sales = (clone $baseQuery)
-            ->with(['items.product', 'kasir', 'cashShift', 'customer', 'dropshipper'])
+            ->with(['items.product', 'kasir', 'cashShift', 'customer'])
             ->latest('waktu')
             ->paginate(15);
 
         $selectedSale = null;
         if ($this->selectedSaleId) {
-            $selectedSale = Sale::with(['items', 'kasir', 'cashShift', 'customer', 'dropshipper'])
+            $selectedSale = Sale::with(['items', 'kasir', 'cashShift', 'customer'])
                 ->where('kasir_id', $user->id)
                 ->find($this->selectedSaleId);
         }

@@ -77,7 +77,10 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label for="usr-email" class="block font-medium text-zinc-700 dark:text-zinc-300 mb-1">Email Login *</label>
-                    <flux:input id="usr-email" type="email" wire:model="email" size="sm" placeholder="kasir2@contoh.com" required />
+                    <flux:input id="usr-email" type="email" wire:model="email" size="sm" placeholder="kasir2@contoh.com" :required="! $isEditing" :disabled="$isEditing" />
+                    @if ($isEditing)
+                        <span class="block text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">Email dikunci agar sinkronisasi tetap konsisten.</span>
+                    @endif
                     @error('email') <span class="text-rose-600 dark:text-rose-400 text-[11px]">{{ $message }}</span> @enderror
                 </div>
                 <div>

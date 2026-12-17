@@ -104,7 +104,7 @@ class LaporanPenjualan extends Component
     protected function filteredSalesQuery(bool $withRelations = true): Builder
     {
         $query = $withRelations
-            ? Sale::with(['kasir', 'cashShift', 'customer', 'dropshipper', 'items.product'])
+            ? Sale::with(['kasir', 'cashShift', 'customer', 'items.product'])
             : Sale::query();
 
         if (! empty($this->startDate)) {
@@ -217,7 +217,7 @@ class LaporanPenjualan extends Component
 
         $selectedSale = null;
         if ($this->selectedSaleId) {
-            $selectedSale = Sale::with(['items', 'kasir', 'cashShift', 'customer', 'dropshipper'])->find($this->selectedSaleId);
+            $selectedSale = Sale::with(['items', 'kasir', 'cashShift', 'customer'])->find($this->selectedSaleId);
         }
 
         // Daftar kasir untuk filter

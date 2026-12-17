@@ -28,8 +28,8 @@ test('updating profile email does not lock user out of dashboard routes', functi
         ->assertHasNoErrors();
 
     $freshUser = $user->fresh();
-    expect($freshUser?->email)->toBe('kasir-baru@mapos.test');
-    expect($freshUser?->email_verified_at)->toBeNull();
+    expect($freshUser?->email)->toBe('kasir-lama@mapos.test');
+    expect($freshUser?->email_verified_at)->not->toBeNull();
 
     $this->actingAs($freshUser)->get('/dashboard')->assertRedirect(route('admin.dashboard'));
     $this->actingAs($freshUser)->get(route('admin.dashboard'))->assertOk();

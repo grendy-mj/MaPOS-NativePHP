@@ -19,6 +19,7 @@ use App\Services\ReturnService;
 use App\Services\SaleService;
 use App\Services\SyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -1320,5 +1321,57 @@ class SyncTest extends TestCase
         ]);
 
         $this->artisan('mapos:sync')->assertExitCode(0);
+    }
+
+    public function test_user_password_hash_syncs_without_double_hashing_when_newer(): void
+    {
+        config(['sync.api_token' => 'test-sync-token']);
+
+        $user = User::factory()->create([
+            'email' => 'kasir-pw@mapos.com',
+            'role' => UserRole::Kasir,
+            'password' => Hash::make('old-password'),
+            'updated_at' => now()->subHour(),
+        ]);
+
+        $newHash = Hash::make('new-password-123');
+
+        $catalogResponse = $this->withHeaders([
+            'Authorization' => 'Bearer test-sync-token',
+        ])->getJson('/api/sync/catalog');
+
+        $catalogResponse->assertOk();
+        $exported = collect($catalogResponse->json('users'))->firstWhere('email', 'kasir-pw@mapos.com');
+        $this->assertNotNull($exported);
+        $this->assertTrue(Hash::check('old-password', $exported['password']));
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer test-sync-token',
+        ])->postJson('/api/sync/batch', [
+            'users' => [[
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => 'kasir',
+                'password' => $newHash,
+                'updated_at' => now()->toIso8601String(),
+            ]],
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('new-password-123', $user->refresh()->password));
+
+        $olderHash = Hash::make('stale-password');
+        $this->withHeaders([
+            'Authorization' => 'Bearer test-sync-token',
+        ])->postJson('/api/sync/batch', [
+            'users' => [[
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => 'kasir',
+                'password' => $olderHash,
+                'updated_at' => now()->subHours(2)->toIso8601String(),
+            ]],
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('new-password-123', $user->refresh()->password));
     }
 }

@@ -4,7 +4,6 @@ namespace App\Livewire\Admin;
 
 use App\Models\CashShift;
 use App\Models\Customer;
-use App\Models\Dropshipper;
 use App\Models\Employee;
 use App\Models\Payroll;
 use App\Models\Pengeluaran;
@@ -363,7 +362,6 @@ class SyncIndex extends Component
             'counts' => [
                 'products' => Product::count(),
                 'customers' => Customer::count(),
-                'dropshippers' => Dropshipper::count(),
                 'employees' => Employee::count(),
                 'cash_shifts' => CashShift::count(),
                 'purchases' => Purchase::count(),

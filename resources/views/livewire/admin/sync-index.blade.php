@@ -75,8 +75,8 @@
                 <div class="text-lg font-mono tabular-nums font-bold">{{ $counts['products'] }}</div>
             </div>
             <div class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
-                <div class="text-zinc-600 dark:text-zinc-400">Member & Dropshipper</div>
-                <div class="text-lg font-mono tabular-nums font-bold">{{ $counts['customers'] + $counts['dropshippers'] }}</div>
+                <div class="text-zinc-600 dark:text-zinc-400">Member</div>
+                <div class="text-lg font-mono tabular-nums font-bold">{{ $counts['customers'] }}</div>
             </div>
             <div class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50">
                 <div class="text-zinc-600 dark:text-zinc-400">Shift Kasir</div>
