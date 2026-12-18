@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -14,7 +15,11 @@ class AuthenticationTest extends TestCase
     {
         $response = $this->get(route('login'));
 
-        $response->assertOk();
+        $response->assertOk()
+            ->assertDontSee('Forgot your password?');
+
+        $this->assertFalse(Route::has('password.request'));
+        $this->get('/forgot-password')->assertNotFound();
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void

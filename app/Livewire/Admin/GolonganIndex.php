@@ -33,14 +33,31 @@ class GolonganIndex extends Component
         $this->reset(['selectedId', 'kode_golongan', 'nama_golongan', 'isEditing']);
         $this->resetValidation();
 
-        // Rekomendasi kode golongan berikutnya
-        $lastGolongan = Golongan::orderBy('kode_golongan', 'desc')->first();
-        if ($lastGolongan && is_numeric($lastGolongan->kode_golongan)) {
-            $nextNumber = (int) $lastGolongan->kode_golongan + 1;
-            $this->kode_golongan = str_pad((string) $nextNumber, 2, '0', STR_PAD_LEFT);
-        } else {
-            $this->kode_golongan = '01';
+        // Rekomendasi kode golongan 2-digit berikutnya yang belum dipakai (termasuk soft-deleted)
+        $existingCodes = Golongan::withTrashed()->pluck('kode_golongan')->all();
+        $maxNumeric = 0;
+        foreach ($existingCodes as $code) {
+            if (is_numeric($code) && (int) $code > $maxNumeric) {
+                $maxNumeric = (int) $code;
+            }
         }
+
+        $nextNumber = $maxNumeric + 1;
+        while ($nextNumber <= 99 && in_array(str_pad((string) $nextNumber, 2, '0', STR_PAD_LEFT), $existingCodes, true)) {
+            $nextNumber++;
+        }
+
+        if ($nextNumber > 99) {
+            for ($i = 1; $i <= 99; $i++) {
+                $candidate = str_pad((string) $i, 2, '0', STR_PAD_LEFT);
+                if (! in_array($candidate, $existingCodes, true)) {
+                    $nextNumber = $i;
+                    break;
+                }
+            }
+        }
+
+        $this->kode_golongan = str_pad((string) min(99, $nextNumber), 2, '0', STR_PAD_LEFT);
 
         $this->showModal = true;
     }

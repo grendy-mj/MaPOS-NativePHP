@@ -2,10 +2,11 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\Customer;
 use App\Models\Golongan;
 use App\Models\Product;
+use App\Models\Purchase;
 use App\Models\StockMovement;
-use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -16,10 +17,20 @@ class Dashboard extends Component
 {
     public function render()
     {
-        $totalProduk = Product::count();
+        $productStats = Product::query()
+            ->selectRaw('COUNT(*) as total_produk')
+            ->selectRaw('SUM(CASE WHEN stok <= min_stok THEN 1 ELSE 0 END) as stok_menipis')
+            ->selectRaw('COALESCE(SUM(stok * harga_beli), 0) as total_nilai_aset')
+            ->first();
+
+        $totalProduk = (int) ($productStats?->total_produk ?? 0);
         $totalGolongan = Golongan::count();
-        $stokMenipisCount = Product::whereColumn('stok', '<=', 'min_stok')->count();
-        $totalNilaiAset = Product::sum(DB::raw('stok * harga_beli'));
+        $stokMenipisCount = (int) ($productStats?->stok_menipis ?? 0);
+        $totalNilaiAset = (float) ($productStats?->total_nilai_aset ?? 0);
+        $totalPiutangPelanggan = (float) Customer::sum('piutang_berjalan');
+        $totalHutangSupplier = (float) Purchase::where('status_pembayaran', 'hutang')
+            ->selectRaw('COALESCE(SUM(total - dibayar), 0) as sisa')
+            ->value('sisa');
 
         $lowStockProducts = Product::with('golongan')
             ->whereColumn('stok', '<=', 'min_stok')
@@ -37,6 +48,8 @@ class Dashboard extends Component
             'totalGolongan' => $totalGolongan,
             'stokMenipisCount' => $stokMenipisCount,
             'totalNilaiAset' => $totalNilaiAset,
+            'totalPiutangPelanggan' => $totalPiutangPelanggan,
+            'totalHutangSupplier' => $totalHutangSupplier,
             'lowStockProducts' => $lowStockProducts,
             'recentMovements' => $recentMovements,
         ]);

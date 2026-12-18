@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\StockMovement;
+use App\Models\StoreProfile;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,8 @@ class PurchaseService
      */
     public function generateInvoiceNumber(): string
     {
-        $todayPrefix = 'PB-'.Carbon::now()->format('Ymd').'-';
+        $branchPrefix = StoreProfile::transactionBranchPrefix();
+        $todayPrefix = ($branchPrefix ? "PB-{$branchPrefix}-" : 'PB-').Carbon::now()->format('Ymd').'-';
 
         $query = Purchase::withTrashed()
             ->where('no_faktur', 'like', "{$todayPrefix}%")
@@ -84,6 +86,8 @@ class PurchaseService
                 $total += ($qty * $hargaBeli);
             }
 
+            $statusPembayaran = $headerData['status_pembayaran'] ?? 'lunas';
+
             $purchase = Purchase::create([
                 'no_faktur' => trim($headerData['no_faktur']),
                 'supplier_id' => $headerData['supplier_id'] ?? null,
@@ -91,7 +95,9 @@ class PurchaseService
                 'user_id' => $user->id,
                 'tanggal' => Carbon::parse($headerData['tanggal'] ?? now()),
                 'total' => $total,
-                'status_pembayaran' => $headerData['status_pembayaran'] ?? 'lunas',
+                'status_pembayaran' => $statusPembayaran,
+                'jatuh_tempo' => ! empty($headerData['jatuh_tempo']) ? Carbon::parse($headerData['jatuh_tempo']) : null,
+                'dibayar' => $statusPembayaran === 'lunas' ? $total : 0,
                 'catatan' => $headerData['catatan'] ?? null,
             ]);
 

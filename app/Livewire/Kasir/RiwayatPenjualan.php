@@ -16,7 +16,9 @@ class RiwayatPenjualan extends Component
     use WithPagination;
 
     public string $filterDate = '';
+
     public bool $showReceiptModal = false;
+
     public ?string $selectedSaleId = null;
 
     public function mount(): void
@@ -29,9 +31,20 @@ class RiwayatPenjualan extends Component
         $this->resetPage();
     }
 
+    public function setToday(): void
+    {
+        $this->filterDate = Carbon::today()->format('Y-m-d');
+        $this->resetPage();
+    }
+
     public function showReceipt(string $saleId): void
     {
-        $this->selectedSaleId = $saleId;
+        $sale = Sale::where('kasir_id', auth()->id())->find($saleId);
+        if (! $sale) {
+            return;
+        }
+
+        $this->selectedSaleId = $sale->id;
         $this->showReceiptModal = true;
     }
 
@@ -45,23 +58,30 @@ class RiwayatPenjualan extends Component
     {
         $user = auth()->user();
 
-        $query = Sale::with(['items.product', 'kasir'])
-            ->where('kasir_id', $user->id);
+        $baseQuery = Sale::query()->where('kasir_id', $user->id);
 
         if (! empty($this->filterDate)) {
-            $query->whereDate('waktu', $this->filterDate);
+            $date = Carbon::parse($this->filterDate);
+            $baseQuery->whereBetween('waktu', [$date->copy()->startOfDay(), $date->copy()->endOfDay()]);
         }
 
         // Statistik shift kasir
-        $statsQuery = clone $query;
-        $totalOmzet = (clone $statsQuery)->sum('total');
-        $totalTransaksi = (clone $statsQuery)->count();
+        $summary = (clone $baseQuery)
+            ->selectRaw('COALESCE(SUM(total), 0) as total_omzet, COUNT(*) as total_transaksi')
+            ->first();
+        $totalOmzet = (float) ($summary?->total_omzet ?? 0);
+        $totalTransaksi = (int) ($summary?->total_transaksi ?? 0);
 
-        $sales = $query->latest('waktu')->paginate(15);
+        $sales = (clone $baseQuery)
+            ->with(['items.product', 'kasir', 'cashShift', 'customer'])
+            ->latest('waktu')
+            ->paginate(15);
 
         $selectedSale = null;
         if ($this->selectedSaleId) {
-            $selectedSale = Sale::with(['items', 'kasir'])->find($this->selectedSaleId);
+            $selectedSale = Sale::with(['items', 'kasir', 'cashShift', 'customer'])
+                ->where('kasir_id', $user->id)
+                ->find($this->selectedSaleId);
         }
 
         return view('livewire.kasir.riwayat-penjualan', [

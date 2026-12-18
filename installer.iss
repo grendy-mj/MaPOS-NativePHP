@@ -15,11 +15,12 @@ DisableProgramGroupPage=yes
 OutputDir=dist-inno
 OutputBaseFilename=MaPOS-Setup-v{#MyAppVersion}
 SetupIconFile=public\favicon.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 
 [Languages]
@@ -27,6 +28,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[InstallDelete]
+Type: files; Name: "{app}\resources\build\app\bootstrap\cache\config.php"
+Type: files; Name: "{app}\resources\build\app\bootstrap\cache\routes-v7.php"
+Type: files; Name: "{app}\resources\build\app\bootstrap\cache\events.php"
+Type: files; Name: "{app}\resources\build\app\bootstrap\cache\testing-packages.php"
+Type: files; Name: "{app}\resources\build\app\bootstrap\cache\testing-services.php"
+Type: files; Name: "{app}\resources\build\app\.env.*"
+Type: filesandordirs; Name: "{app}\resources\build\app\.codex"
+Type: filesandordirs; Name: "{app}\resources\build\app\.vscode"
 
 [Files]
 Source: "nativephp\electron\dist\win-unpacked\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -38,3 +49,13 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill.exe', '/F /IM {#MyAppExeName} /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like ''' + ExpandConstant('{app}') + '*'' } | Stop-Process -Force -ErrorAction SilentlyContinue"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;

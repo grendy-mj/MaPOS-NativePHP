@@ -3,15 +3,17 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Product;
-use App\Models\Sale;
-use App\Models\SaleItem;
+use App\Services\SyncBatchApplier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class SyncController extends Controller
 {
+    public function __construct(
+        protected SyncBatchApplier $applier,
+    ) {}
+
     /**
      * Handshake endpoint to verify server connectivity and API token.
      */
@@ -22,11 +24,12 @@ class SyncController extends Controller
             'message' => 'MaPOS Sync Server is online.',
             'server_time' => now()->toIso8601String(),
             'app_name' => config('app.name'),
+            'app_version' => config('nativephp.version', '1.1.2'),
         ]);
     }
 
     /**
-     * Receive sales batch from desktop client.
+     * Receive sales batch from desktop client with idempotent stock deduction.
      */
     public function syncSales(Request $request): JsonResponse
     {
@@ -35,11 +38,26 @@ class SyncController extends Controller
             'sales.*.id' => ['required', 'string'],
             'sales.*.no_transaksi' => ['required', 'string'],
             'sales.*.kasir_id' => ['nullable', 'integer'],
-            'sales.*.cash_shift_id' => ['nullable', 'integer'],
+            'sales.*.kasir_email' => ['nullable', 'string'],
+            'sales.*.cash_shift_id' => ['nullable', 'string'],
+            'sales.*.customer_id' => ['nullable', 'string'],
             'sales.*.waktu' => ['required'],
             'sales.*.total' => ['required', 'numeric'],
             'sales.*.bayar' => ['required', 'numeric'],
             'sales.*.kembali' => ['required', 'numeric'],
+            'sales.*.metode_pembayaran' => ['nullable', 'string', 'max:20'],
+            'sales.*.status_pembayaran' => ['nullable', 'string', 'max:20'],
+            'sales.*.sisa_piutang' => ['nullable', 'numeric'],
+            'sales.*.poin_didapat' => ['nullable', 'integer'],
+            'sales.*.poin_dipakai' => ['nullable', 'integer'],
+            'sales.*.potongan_poin' => ['nullable', 'numeric'],
+            'sales.*.is_dropship' => ['nullable', 'boolean'],
+            'sales.*.dropshipper_id' => ['nullable', 'string'],
+            'sales.*.dropship_penerima_nama' => ['nullable', 'string', 'max:150'],
+            'sales.*.dropship_penerima_telepon' => ['nullable', 'string', 'max:50'],
+            'sales.*.dropship_penerima_alamat' => ['nullable', 'string'],
+            'sales.*.updated_at' => ['nullable', 'string'],
+            'sales.*.deleted_at' => ['nullable', 'string'],
             'sales.*.items' => ['required', 'array'],
             'sales.*.items.*.id' => ['required', 'string'],
             'sales.*.items.*.product_id' => ['required', 'string'],
@@ -53,38 +71,7 @@ class SyncController extends Controller
         $syncedIds = [];
 
         DB::transaction(function () use ($validated, &$syncedIds): void {
-            foreach ($validated['sales'] as $saleData) {
-                $sale = Sale::withTrashed()->find($saleData['id']) ?? new Sale;
-                $sale->id = $saleData['id'];
-                $sale->fill([
-                    'no_transaksi' => $saleData['no_transaksi'],
-                    'kasir_id' => $saleData['kasir_id'] ?? 1,
-                    'cash_shift_id' => $saleData['cash_shift_id'] ?? null,
-                    'waktu' => $saleData['waktu'],
-                    'total' => $saleData['total'],
-                    'bayar' => $saleData['bayar'],
-                    'kembali' => $saleData['kembali'],
-                    'synced_at' => now(),
-                ]);
-                $sale->save();
-
-                foreach ($saleData['items'] as $itemData) {
-                    $item = SaleItem::find($itemData['id']) ?? new SaleItem;
-                    $item->id = $itemData['id'];
-                    $item->fill([
-                        'sale_id' => $sale->id,
-                        'product_id' => $itemData['product_id'],
-                        'kode_produk' => $itemData['kode_produk'],
-                        'nama_produk' => $itemData['nama_produk'],
-                        'qty' => $itemData['qty'],
-                        'harga_satuan' => $itemData['harga_satuan'],
-                        'subtotal' => $itemData['subtotal'],
-                    ]);
-                    $item->save();
-                }
-
-                $syncedIds[] = $sale->id;
-            }
+            $syncedIds = $this->applier->upsertSales($validated['sales'], deductStock: true);
         });
 
         return response()->json([
@@ -95,25 +82,35 @@ class SyncController extends Controller
     }
 
     /**
-     * Download products/catalog updated since given timestamp.
+     * Receive full operational and master records from desktop client in FK order.
+     */
+    public function syncBatch(Request $request): JsonResponse
+    {
+        $payload = $request->all();
+        $result = $this->applier->apply(
+            $payload,
+            deductStockOnNewSales: true
+        );
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Batch data synced successfully.',
+            'counts' => $result['counts'],
+            'synced_sale_ids' => $result['synced_sale_ids'],
+            'server_time' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * Download products, categories, master data, and operational records updated since given timestamp.
      */
     public function getCatalog(Request $request): JsonResponse
     {
         $since = $request->query('since');
 
-        $query = Product::query()->with('golongan');
-
-        if ($since) {
-            $query->where('updated_at', '>=', $since);
-        }
-
-        $products = $query->get();
-
-        return response()->json([
-            'status' => 'success',
-            'server_time' => now()->toIso8601String(),
-            'count' => $products->count(),
-            'products' => $products,
-        ]);
+        return response()->json($this->applier->exportPayload(
+            since: is_string($since) && $since !== '' ? $since : null,
+            onlyUnsyncedSales: false
+        ));
     }
 }

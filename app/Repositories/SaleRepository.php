@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Sale;
+use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class SaleRepository
@@ -16,8 +17,8 @@ class SaleRepository
         return Sale::query()
             ->with(['kasir', 'items.product'])
             ->when($kasirId, fn ($q) => $q->where('kasir_id', $kasirId))
-            ->when($startDate, fn ($q) => $q->whereDate('waktu', '>=', $startDate))
-            ->when($endDate, fn ($q) => $q->whereDate('waktu', '<=', $endDate))
+            ->when($startDate, fn ($q) => $q->where('waktu', '>=', Carbon::parse($startDate)->startOfDay()))
+            ->when($endDate, fn ($q) => $q->where('waktu', '<=', Carbon::parse($endDate)->endOfDay()))
             ->latest('waktu')
             ->paginate($perPage);
     }

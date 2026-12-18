@@ -8,7 +8,7 @@ return [
      * It is used to determine if the app needs to be updated.
      * Increment this value every time you release a new version of your app.
      */
-    'version' => '1.1.2',
+    'version' => '1.1.3',
 
     /**
      * The ID of your application. This should be a unique identifier
@@ -26,7 +26,7 @@ return [
      * This would allow you to open your application using a URL like:
      * nativephp://some/path
      */
-    'deeplink_scheme' => env('NATIVEPHP_DEEPLINK_SCHEME'),
+    'deeplink_scheme' => env('NATIVEPHP_DEEPLINK_SCHEME', 'mapos'),
 
     /**
      * The author of your application.
@@ -94,7 +94,14 @@ return [
     'cleanup_exclude_files' => [
         '.git*',
         '.github*',
+        '.agents*',
+        '.codex*',
+        '.vscode*',
+        '.env.*',
         'build*',
+        'dist-inno*',
+        'storage/app/backups*',
+        'bootstrap/cache/*.php',
         'temp*',
         'content*',
         '*node_modules*',
@@ -104,8 +111,15 @@ return [
         'nativephp/electron/dist*',
         'vendor/nativephp/desktop/resources*',
         'vendor/nativephp/desktop/vendor*',
+        'boost.json',
+        'phpstan.neon',
+        'phpunit.xml',
+        'pint.json',
         '*.md',
         '*.log',
+        '*.iss',
+        '*.bat',
+        'apply-nativephp-desktop-fix.ps1',
     ],
 
     /**
@@ -117,7 +131,7 @@ return [
          * updater will only work when your application is bundled
          * for production.
          */
-        'enabled' => env('NATIVEPHP_UPDATER_ENABLED', true),
+        'enabled' => env('NATIVEPHP_UPDATER_ENABLED', false),
 
         /**
          * Whether an available update is downloaded automatically. Set this
@@ -181,25 +195,17 @@ return [
     ],
 
     /**
-     * The queue workers that get auto-started on your application start.
+     * Queue workers are disabled because MaPOS executes operations synchronously.
      */
-    'queue_workers' => [
-        'default' => [
-            'queues' => ['default'],
-            'memory_limit' => 128,
-            'timeout' => 60,
-            'sleep' => 3,
-        ],
-    ],
+    'queue_workers' => [],
 
     /**
      * Define your own scripts to run before and after the build process.
      */
     'prebuild' => [
         'npm run build',
-        'php artisan config:cache',
-        'php artisan route:cache',
-        'php artisan view:cache',
+        // Skipped config:cache and route:cache during host prebuild because Electron starts
+        // with runtime NATIVEPHP_* env vars and Desktop storage paths, and caches can leak to web.
     ],
 
     'postbuild' => [

@@ -17,9 +17,11 @@ return [
     |
     */
 
-    'default' => (env('DB_CONNECTION') === 'pgsql' && ! extension_loaded('pdo_pgsql'))
-        ? 'sqlite'
-        : env('DB_CONNECTION', 'sqlite'),
+    'default' => match (true) {
+        env('DB_CONNECTION') === 'pgsql' && ! extension_loaded('pdo_pgsql') => 'sqlite',
+        env('DB_CONNECTION') === 'mysql' && ! extension_loaded('pdo_mysql') => 'sqlite',
+        default => env('DB_CONNECTION', 'sqlite'),
+    },
 
     /*
     |--------------------------------------------------------------------------

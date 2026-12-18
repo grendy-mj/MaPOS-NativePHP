@@ -23,6 +23,20 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (config('database.default') === 'nativephp') {
+            config([
+                'database.connections.nativephp.busy_timeout' => (int) env('DB_BUSY_TIMEOUT', 5000),
+                'database.connections.nativephp.journal_mode' => env('DB_JOURNAL_MODE', 'WAL'),
+                'database.connections.nativephp.synchronous' => env('DB_SYNCHRONOUS', 'NORMAL'),
+                'database.connections.nativephp.transaction_mode' => 'DEFERRED',
+                'database.connections.nativephp.pragmas' => [
+                    'temp_store' => 'MEMORY',
+                    'cache_size' => -64000,
+                    'mmap_size' => 268435456,
+                ],
+            ]);
+        }
+
         $this->configureDefaults();
     }
 
@@ -37,14 +51,12 @@ class AppServiceProvider extends ServiceProvider
             app()->isProduction(),
         );
 
-        Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised()
-            : null,
-        );
+        Password::defaults(function (): ?Password {
+            if (! app()->isProduction()) {
+                return null;
+            }
+
+            return Password::min(6);
+        });
     }
 }

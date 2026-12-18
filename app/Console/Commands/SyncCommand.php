@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\StoreProfile;
 use App\Services\SyncService;
 use Illuminate\Console\Command;
 
@@ -12,7 +13,7 @@ class SyncCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'mapos:sync {--push-only : Only push pending local sales} {--pull-only : Only pull products catalog}';
+    protected $signature = 'mapos:sync {--push-only : Only push pending local sales} {--pull-only : Only pull products catalog} {--full : Also push operational shifts, purchases, returns, payrolls, and master data}';
 
     /**
      * The console command description.
@@ -26,49 +27,45 @@ class SyncCommand extends Command
      */
     public function handle(SyncService $syncService): int
     {
-        $this->info('🔄 Connecting to MaPOS Sync Server...');
-        $this->line('   Server URL: '.config('sync.server_url'));
-        $this->line('   Branch ID:  '.config('sync.branch_id'));
+        $config = StoreProfile::resolveSyncConfig();
 
-        // 1. Ping
-        $ping = $syncService->ping();
+        $this->info('Connecting to MaPOS Sync Server...');
+        $this->line('   Server URL: '.$config['server_url']);
+        $this->line('   Branch ID:  '.$config['branch_id']);
+
+        $ping = $syncService->ping(3);
         if (! $ping['success']) {
-            $this->error('❌ '.$ping['message']);
+            $this->error($ping['message']);
 
             return self::FAILURE;
         }
 
-        $this->info('✅ Server Online! Time: '.$ping['server_time']);
+        $this->info('Server Online! Time: '.$ping['server_time']);
 
-        // 2. Push Sales
-        if (! $this->option('pull-only')) {
-            $this->line('');
-            $this->info('📤 [1/2] Pushing unsynced local sales...');
-            $pushResult = $syncService->pushSales();
+        if ($this->option('pull-only')) {
+            $pull = $syncService->pullCatalog();
+            $this->line($pull['message']);
 
-            if ($pushResult['success']) {
-                $this->info('   ✅ '.$pushResult['message']);
-            } else {
-                $this->warn('   ⚠️ '.$pushResult['message']);
-            }
+            return $pull['success'] ? self::SUCCESS : self::FAILURE;
         }
 
-        // 3. Pull Catalog
-        if (! $this->option('push-only')) {
-            $this->line('');
-            $this->info('📥 [2/2] Pulling product updates from server...');
-            $pullResult = $syncService->pullCatalog();
+        if ($this->option('push-only')) {
+            $batch = $syncService->pushAllOperational();
+            if (! $batch['success']) {
+                $this->error($batch['message']);
 
-            if ($pullResult['success']) {
-                $this->info('   ✅ '.$pullResult['message']);
-            } else {
-                $this->warn('   ⚠️ '.$pullResult['message']);
+                return self::FAILURE;
             }
+
+            $sales = $syncService->pushSales(200);
+            $this->line($sales['message']);
+
+            return $sales['success'] ? self::SUCCESS : self::FAILURE;
         }
 
-        $this->line('');
-        $this->info('🎉 Sync completed!');
+        $result = $syncService->syncAll();
+        $this->line($result['message']);
 
-        return self::SUCCESS;
+        return $result['success'] ? self::SUCCESS : self::FAILURE;
     }
 }

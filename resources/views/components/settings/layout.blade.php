@@ -1,12 +1,9 @@
 <div class="flex items-start max-md:flex-col">
     <div class="me-10 w-full pb-4 md:w-[220px]">
-        <flux:navlist aria-label="{{ __('Settings') }}">
-            <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('security.edit')" wire:navigate>{{ __('Security') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
-            @if(auth()->user()?->isAdmin())
-            <flux:navlist.item :href="route('admin.profil-toko')" wire:navigate>{{ __('Profil Toko') }}</flux:navlist.item>
-            @endif
+        <flux:navlist aria-label="Pengaturan Akun">
+            <flux:navlist.item :href="route('profile.edit')" :current="request()->routeIs('profile.edit')" wire:navigate>Profil</flux:navlist.item>
+            <flux:navlist.item :href="route('security.edit')" :current="request()->routeIs('security.edit')" wire:navigate>Keamanan</flux:navlist.item>
+            <flux:navlist.item :href="route('appearance.edit')" :current="request()->routeIs('appearance.edit')" wire:navigate>Tampilan</flux:navlist.item>
         </flux:navlist>
     </div>
 

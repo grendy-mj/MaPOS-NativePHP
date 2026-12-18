@@ -1,19 +1,29 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         @include('partials.head')
     </head>
-    <body class="min-h-screen bg-white antialiased dark:bg-linear-to-b dark:from-neutral-950 dark:to-neutral-900">
-        <div class="bg-background flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
-            <div class="flex w-full max-w-sm flex-col gap-2">
-                <a href="{{ route('home') }}" class="flex flex-col items-center gap-2 font-medium" wire:navigate>
-                    <span class="flex h-10 w-10 mb-1 items-center justify-center rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-sm p-2">
-                        <x-app-logo-icon class="size-6" />
-                    </span>
-                    <span class="text-xs font-mono font-bold tracking-wider text-zinc-500 uppercase">MaPOS Point of Sale</span>
-                </a>
-                <div class="flex flex-col gap-6">
-                    {{ $slot }}
+    <body class="min-h-screen bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100 font-sans">
+        <div class="flex min-h-svh flex-col items-center justify-center px-4 py-8 sm:px-6">
+            <div class="w-full max-w-[420px]">
+                <div class="rounded-xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 sm:p-8">
+                    <div class="mb-6 flex items-center gap-3 border-b border-zinc-200 pb-5 dark:border-zinc-800">
+                        @if($storeLogoUrl = \App\Models\StoreProfile::logoUrl())
+                            <img src="{{ $storeLogoUrl }}" alt="{{ config('app.name', 'MaPOS') }}" class="size-9 shrink-0 rounded-lg object-contain" />
+                        @endif
+                        <div>
+                            <div class="text-sm font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100 leading-tight">
+                                {{ config('app.name', 'MaPOS') }}
+                            </div>
+                            <div class="text-xs font-sans text-zinc-600 dark:text-zinc-400">
+                                Sistem Kasir &amp; Manajemen Toko
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col gap-5">
+                        {{ $slot }}
+                    </div>
                 </div>
             </div>
         </div>

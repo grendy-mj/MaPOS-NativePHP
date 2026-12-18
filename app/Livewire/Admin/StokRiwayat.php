@@ -5,6 +5,7 @@ namespace App\Livewire\Admin;
 use App\Enums\StockMovementType;
 use App\Models\Product;
 use App\Models\StockMovement;
+use Carbon\Carbon;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -72,11 +73,11 @@ class StokRiwayat extends Component
 
     public function render()
     {
-        $query = StockMovement::with(['product.golongan']);
+        $baseQuery = StockMovement::query();
 
         // Filter nama/barcode produk/keterangan
         if (! empty($this->search)) {
-            $query->where(function ($q) {
+            $baseQuery->where(function ($q) {
                 $q->where('keterangan', 'like', "%{$this->search}%")
                     ->orWhereHas('product', function ($p) {
                         $p->where('nama', 'like', "%{$this->search}%")
@@ -87,29 +88,34 @@ class StokRiwayat extends Component
 
         // Filter produk tertentu
         if (! empty($this->selectedProduct)) {
-            $query->where('product_id', $this->selectedProduct);
+            $baseQuery->where('product_id', $this->selectedProduct);
         }
 
         // Filter jenis mutasi
         if (! empty($this->selectedJenis)) {
-            $query->where('jenis', $this->selectedJenis);
+            $baseQuery->where('jenis', $this->selectedJenis);
         }
 
-        // Filter rentang tanggal
+        // Filter rentang tanggal (range index-friendly)
         if (! empty($this->startDate)) {
-            $query->whereDate('created_at', '>=', $this->startDate);
+            $baseQuery->where('created_at', '>=', Carbon::parse($this->startDate)->startOfDay());
         }
         if (! empty($this->endDate)) {
-            $query->whereDate('created_at', '<=', $this->endDate);
+            $baseQuery->where('created_at', '<=', Carbon::parse($this->endDate)->endOfDay());
         }
 
-        // Hitung total statistik mutasi dari query yang difilter
-        $statsQuery = clone $query;
-        $totalMasuk = (clone $statsQuery)->where('jumlah', '>', 0)->sum('jumlah');
-        $totalKeluar = (clone $statsQuery)->where('jumlah', '<', 0)->sum('jumlah');
-        $totalRecords = (clone $statsQuery)->count();
+        // Hitung total statistik mutasi dalam 1 query agregat
+        $stats = (clone $baseQuery)
+            ->selectRaw('COALESCE(SUM(CASE WHEN jumlah > 0 THEN jumlah ELSE 0 END), 0) as total_masuk')
+            ->selectRaw('COALESCE(SUM(CASE WHEN jumlah < 0 THEN jumlah ELSE 0 END), 0) as total_keluar')
+            ->selectRaw('COUNT(*) as total_records')
+            ->first();
 
-        $movements = $query->latest('created_at')->paginate(20);
+        $totalMasuk = (int) ($stats?->total_masuk ?? 0);
+        $totalKeluar = (int) ($stats?->total_keluar ?? 0);
+        $totalRecords = (int) ($stats?->total_records ?? 0);
+
+        $movements = (clone $baseQuery)->with(['product.golongan'])->latest('created_at')->paginate(20);
 
         // List semua produk untuk dropdown filter
         $productList = Product::orderBy('nama')->select('id', 'nama', 'kode_produk')->get();

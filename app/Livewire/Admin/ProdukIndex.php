@@ -55,7 +55,11 @@ class ProdukIndex extends Component
         $this->previewBarcode = $product->kode_produk;
         $this->previewNama = $product->nama;
         $this->previewHarga = 'Rp '.number_format($product->harga_retail, 0, ',', '.');
-        $this->previewSvg = $service->renderSvg($product->kode_produk, 2, 55);
+        try {
+            $this->previewSvg = $service->renderSvg($product->kode_produk, 2, 55);
+        } catch (\Throwable) {
+            $this->previewSvg = '';
+        }
         $this->showBarcodeModal = true;
     }
 
@@ -105,6 +109,10 @@ class ProdukIndex extends Component
     {
         $golongans = Golongan::orderBy('kode_golongan')->get();
 
+        $allowedSortColumns = ['nama', 'kode_produk', 'harga_beli', 'harga_retail', 'stok'];
+        $sortColumn = in_array($this->sortBy, $allowedSortColumns, true) ? $this->sortBy : 'nama';
+        $sortDir = $this->sortDirection === 'desc' ? 'desc' : 'asc';
+
         $products = Product::query()
             ->with('golongan')
             ->when($this->search, function ($query, $search) {
@@ -116,7 +124,7 @@ class ProdukIndex extends Component
             ->when($this->selectedGolongan, function ($query, $gId) {
                 $query->where('golongan_id', $gId);
             })
-            ->orderBy($this->sortBy, $this->sortDirection)
+            ->orderBy($sortColumn, $sortDir)
             ->paginate($this->perPage);
 
         return view('livewire.admin.produk-index', [

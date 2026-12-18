@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\StoreProfile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -13,12 +14,25 @@ class SyncService
 
     protected string $apiToken;
 
+    protected string $branchId;
+
     protected int $timeout;
 
-    public function __construct()
+    protected SyncBatchApplier $applier;
+
+    public function __construct(?SyncBatchApplier $applier = null)
     {
-        $this->serverUrl = rtrim(config('sync.server_url', 'http://127.0.0.1:8080'), '/');
-        $this->apiToken = config('sync.api_token', '');
+        $this->applier = $applier ?? new SyncBatchApplier;
+        $this->refreshConfig();
+    }
+
+    public function refreshConfig(): void
+    {
+        $resolved = StoreProfile::resolveSyncConfig();
+
+        $this->serverUrl = $resolved['server_url'];
+        $this->apiToken = $resolved['api_token'];
+        $this->branchId = $resolved['branch_id'];
         $this->timeout = (int) config('sync.timeout', 15);
     }
 
@@ -27,10 +41,20 @@ class SyncService
      *
      * @return array{success: bool, message: string, server_time: ?string}
      */
-    public function ping(): array
+    public function ping(?int $timeout = null): array
     {
+        $this->refreshConfig();
+
+        if ($this->isSelfLoopbackRequest()) {
+            return [
+                'success' => false,
+                'message' => 'Perangkat ini adalah Server Pusat (sinkronisasi dilakukan dari Desktop App).',
+                'server_time' => null,
+            ];
+        }
+
         try {
-            $response = Http::timeout($this->timeout)
+            $response = Http::timeout($timeout ?? $this->timeout)
                 ->withToken($this->apiToken)
                 ->acceptJson()
                 ->get("{$this->serverUrl}/api/sync/ping");
@@ -64,8 +88,18 @@ class SyncService
      */
     public function pushSales(int $limit = 50): array
     {
+        $this->refreshConfig();
+
+        if ($this->isSelfLoopbackRequest()) {
+            return [
+                'success' => false,
+                'count' => 0,
+                'message' => 'Perangkat ini adalah Server Pusat (sinkronisasi dilakukan dari Desktop App).',
+            ];
+        }
+
         $unsyncedSales = Sale::whereNull('synced_at')
-            ->with('items')
+            ->with(['items', 'kasir:id,email'])
             ->orderBy('created_at', 'asc')
             ->limit($limit)
             ->get();
@@ -79,30 +113,8 @@ class SyncService
         }
 
         $payload = [
-            'branch_id' => config('sync.branch_id'),
-            'sales' => $unsyncedSales->map(function (Sale $sale) {
-                return [
-                    'id' => $sale->id,
-                    'no_transaksi' => $sale->no_transaksi,
-                    'kasir_id' => $sale->kasir_id,
-                    'cash_shift_id' => $sale->cash_shift_id,
-                    'waktu' => $sale->waktu?->toIso8601String() ?? now()->toIso8601String(),
-                    'total' => (float) $sale->total,
-                    'bayar' => (float) $sale->bayar,
-                    'kembali' => (float) $sale->kembali,
-                    'items' => $sale->items->map(function ($item) {
-                        return [
-                            'id' => $item->id,
-                            'product_id' => $item->product_id,
-                            'kode_produk' => $item->kode_produk,
-                            'nama_produk' => $item->nama_produk,
-                            'qty' => (int) $item->qty,
-                            'harga_satuan' => (float) $item->harga_satuan,
-                            'subtotal' => (float) $item->subtotal,
-                        ];
-                    })->toArray(),
-                ];
-            })->toArray(),
+            'branch_id' => $this->branchId,
+            'sales' => $unsyncedSales->map(fn (Sale $sale): array => $this->applier->mapSaleToPayload($sale))->toArray(),
         ];
 
         try {
@@ -140,12 +152,86 @@ class SyncService
     }
 
     /**
-     * Pull updated products and catalog from central server into local database.
+     * Push master, shift, purchase, return, payroll, and expense records to central server.
+     *
+     * @return array{success: bool, counts: array<string, int>, message: string}
+     */
+    public function pushAllOperational(): array
+    {
+        $this->refreshConfig();
+
+        if ($this->isSelfLoopbackRequest()) {
+            return [
+                'success' => false,
+                'counts' => [],
+                'sales_count' => 0,
+                'message' => 'Perangkat ini adalah Server Pusat (sinkronisasi dilakukan dari Desktop App).',
+            ];
+        }
+
+        $payload = $this->applier->exportPayload(
+            since: null,
+            onlyUnsyncedSales: true,
+            branchId: $this->branchId
+        );
+
+        try {
+            $response = Http::timeout($this->timeout)
+                ->withToken($this->apiToken)
+                ->acceptJson()
+                ->post("{$this->serverUrl}/api/sync/batch", $payload);
+
+            if ($response->successful()) {
+                $counts = $response->json('counts', []);
+                $syncedSaleIds = $response->json('synced_sale_ids', []);
+
+                if (! empty($syncedSaleIds)) {
+                    Sale::whereIn('id', $syncedSaleIds)->update(['synced_at' => now()]);
+                }
+
+                return [
+                    'success' => true,
+                    'counts' => $counts,
+                    'sales_count' => count($syncedSaleIds),
+                    'message' => 'Batch operational data synced successfully.',
+                ];
+            }
+
+            return [
+                'success' => false,
+                'counts' => [],
+                'sales_count' => 0,
+                'message' => 'Batch sync failed: HTTP '.$response->status().' - '.$response->body(),
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Sync batch error: '.$e->getMessage());
+
+            return [
+                'success' => false,
+                'counts' => [],
+                'sales_count' => 0,
+                'message' => 'Connection error during batch sync: '.$e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Pull updated products, categories, master tables, and operational records from central server into local database.
      *
      * @return array{success: bool, count: int, message: string}
      */
     public function pullCatalog(?string $since = null): array
     {
+        $this->refreshConfig();
+
+        if ($this->isSelfLoopbackRequest()) {
+            return [
+                'success' => false,
+                'count' => 0,
+                'message' => 'Perangkat ini adalah Server Pusat (sinkronisasi dilakukan dari Desktop App).',
+            ];
+        }
+
         try {
             $query = $since ? ['since' => $since] : [];
 
@@ -162,32 +248,25 @@ class SyncService
                 ];
             }
 
-            $products = $response->json('products', []);
-            $count = 0;
+            $pendingProductIds = Sale::whereNull('synced_at')
+                ->join('sale_items', 'sales.id', '=', 'sale_items.sale_id')
+                ->pluck('sale_items.product_id')
+                ->unique()
+                ->values()
+                ->all();
 
-            foreach ($products as $p) {
-                Product::withTrashed()->updateOrCreate(
-                    ['id' => $p['id']],
-                    [
-                        'kode_produk' => $p['kode_produk'],
-                        'nama' => $p['nama'],
-                        'golongan_id' => $p['golongan_id'] ?? null,
-                        'satuan' => $p['satuan'] ?? 'pcs',
-                        'harga_beli' => $p['harga_beli'] ?? 0,
-                        'harga_retail' => $p['harga_retail'] ?? 0,
-                        'harga_grosir_1' => $p['harga_grosir_1'] ?? null,
-                        'harga_grosir_2' => $p['harga_grosir_2'] ?? null,
-                        'harga_grosir_3' => $p['harga_grosir_3'] ?? null,
-                        'diskon' => $p['diskon'] ?? 0,
-                        'stok_etalase' => $p['stok_etalase'] ?? 0,
-                        'stok_gudang' => $p['stok_gudang'] ?? 0,
-                        'stok' => $p['stok'] ?? 0,
-                        'min_stok' => $p['min_stok'] ?? 0,
-                        'deleted_at' => $p['deleted_at'] ?? null,
-                    ]
-                );
-                $count++;
+            $payload = $response->json();
+            if (! is_array($payload)) {
+                $payload = [];
             }
+
+            $applied = $this->applier->apply(
+                $payload,
+                deductStockOnNewSales: false,
+                protectedStockProductIds: $pendingProductIds
+            );
+
+            $count = $applied['counts']['products'] ?? Product::count();
 
             return [
                 'success' => true,
@@ -201,5 +280,81 @@ class SyncService
                 'message' => 'Connection error while pulling catalog: '.$e->getMessage(),
             ];
         }
+    }
+
+    /**
+     * Execute full two-way sync: push operational dependencies, push sales, then pull catalog & transactions.
+     *
+     * @return array{success: bool, batch: array<string, mixed>, sales: array<string, mixed>, catalog: array<string, mixed>, message: string}
+     */
+    public function syncAll(): array
+    {
+        $batch = $this->pushAllOperational();
+        $totalSales = (int) ($batch['sales_count'] ?? 0);
+        $sales = ['success' => true, 'count' => $totalSales, 'message' => ''];
+
+        if ($batch['success']) {
+            do {
+                $res = $this->pushSales(200);
+                if (! $res['success']) {
+                    $sales = $res;
+                    break;
+                }
+                $totalSales += $res['count'];
+                $sales['count'] = $totalSales;
+            } while ($res['count'] === 200);
+        }
+
+        if (! $batch['success'] || ! $sales['success']) {
+            return [
+                'success' => false,
+                'batch' => $batch,
+                'sales' => $sales,
+                'catalog' => [
+                    'success' => false,
+                    'count' => 0,
+                    'message' => 'Pull dilewati karena proses push gagal.',
+                ],
+                'message' => trim($batch['message'].' '.$sales['message']),
+            ];
+        }
+
+        $catalog = $this->pullCatalog();
+
+        $success = $catalog['success'];
+
+        return [
+            'success' => $success,
+            'batch' => $batch,
+            'sales' => $sales,
+            'catalog' => $catalog,
+            'message' => $success
+                ? "Sinkronisasi selesai: {$totalSales} transaksi dikirim, {$catalog['count']} produk diperbarui."
+                : trim($batch['message'].' '.$sales['message'].' '.$catalog['message']),
+        ];
+    }
+
+    protected function isSelfLoopbackRequest(): bool
+    {
+        if (config('nativephp-internal.running') || (app()->runningInConsole() && ! app()->runningUnitTests()) || ! app()->bound('request')) {
+            return false;
+        }
+
+        $current = parse_url(request()->getSchemeAndHttpHost());
+        $target = parse_url($this->serverUrl);
+        if (! is_array($current) || ! is_array($target)) {
+            return false;
+        }
+
+        $localHosts = ['127.0.0.1', 'localhost'];
+        $currentHost = strtolower((string) ($current['host'] ?? ''));
+        $targetHost = strtolower((string) ($target['host'] ?? ''));
+        $sameHost = $currentHost === $targetHost
+            || (in_array($currentHost, $localHosts, true) && in_array($targetHost, $localHosts, true));
+
+        $currentPort = (int) ($current['port'] ?? (($current['scheme'] ?? 'http') === 'https' ? 443 : 80));
+        $targetPort = (int) ($target['port'] ?? (($target['scheme'] ?? 'http') === 'https' ? 443 : 80));
+
+        return $sameHost && $currentPort === $targetPort;
     }
 }

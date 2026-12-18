@@ -143,3 +143,17 @@ test('admin can create quick supplier from modal', function () {
     expect($supplier->telepon)->toBe('08987654321');
     expect($supplier->nama_kontak)->toBe('Pak Budi');
 });
+
+test('pembelian form searches products by name or barcode without error', function () {
+    $admin = User::where('role', UserRole::Admin)->first();
+    $indomie = Product::where('nama', 'like', '%Indomie%')->first();
+    expect($indomie)->not->toBeNull();
+
+    Livewire::actingAs($admin)
+        ->test(PembelianForm::class)
+        ->set('searchProduct', 'Indo')
+        ->assertSee($indomie->nama)
+        ->call('selectProduct', $indomie->id)
+        ->assertSet('searchProduct', '')
+        ->assertSet('items.0.product_id', $indomie->id);
+});

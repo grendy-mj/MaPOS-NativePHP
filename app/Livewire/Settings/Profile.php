@@ -5,7 +5,6 @@ namespace App\Livewire\Settings;
 use App\Concerns\ProfileValidationRules;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -34,19 +33,17 @@ class Profile extends Component
     {
         $user = Auth::user();
 
-        if (config('fortify.lowercase_usernames')) {
-            $this->email = Str::lower($this->email);
-        }
+        $validated = $this->validate([
+            'name' => $this->nameRules(),
+        ]);
 
-        $validated = $this->validate($this->profileRules($user->id));
-
-        $user->fill($validated);
-
-        if ($user->isDirty('email')) {
-            $user->email_verified_at = null;
-        }
+        $user->fill([
+            'name' => $validated['name'],
+        ]);
 
         $user->save();
+
+        $this->email = $user->email;
 
         Flux::toast(variant: 'success', text: __('Profile updated.'));
     }

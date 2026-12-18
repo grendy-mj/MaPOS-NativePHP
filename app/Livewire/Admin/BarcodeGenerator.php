@@ -42,6 +42,11 @@ class BarcodeGenerator extends Component
 
     public function updatedBarcode(BarcodeService $service): void
     {
+        $trimmed = trim($this->barcode);
+        $this->selectedProductId = $trimmed !== ''
+            ? Product::where('kode_produk', $trimmed)->value('id')
+            : null;
+
         $this->updateBarcodePreview($service);
     }
 
@@ -66,8 +71,7 @@ class BarcodeGenerator extends Component
 
         $golongan = Golongan::find($this->selectedGolonganId);
         if ($golongan) {
-            $seq = Product::where('golongan_id', $golongan->id)->count() + 1;
-            $this->barcode = $service->generateInternalCode($golongan->kode_golongan, $seq, 0);
+            $this->barcode = $service->generateNextInternalCode($golongan->id, $golongan->kode_golongan, $this->barcode);
             $this->selectedProductId = null;
             $this->updateBarcodePreview($service);
             Flux::toast(variant: 'success', text: "Barcode internal EAN-13 berhasil dibuat: {$this->barcode}");
@@ -116,7 +120,7 @@ class BarcodeGenerator extends Component
 
     public function render()
     {
-        $products = Product::orderBy('nama')->get();
+        $products = Product::orderBy('nama')->get(['id', 'kode_produk', 'nama']);
         $golongans = Golongan::orderBy('kode_golongan')->get();
         $existingProduct = ! empty($this->barcode) ? Product::where('kode_produk', $this->barcode)->first() : null;
 
