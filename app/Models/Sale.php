@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property float $bayar
  * @property float $kembali
  * @property string $metode_pembayaran
+ * @property string|null $payment_reference
  * @property string $status_pembayaran
  * @property float $sisa_piutang
  * @property int $poin_didapat
@@ -42,6 +43,7 @@ class Sale extends Model
         'bayar',
         'kembali',
         'metode_pembayaran',
+        'payment_reference',
         'status_pembayaran',
         'sisa_piutang',
         'poin_didapat',

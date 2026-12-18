@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class SyncBatchApplier
@@ -78,7 +79,7 @@ class SyncBatchApplier
             'customers' => $applySince(Customer::withTrashed())->get()->toArray(),
             'dropshippers' => $applySince(Dropshipper::withTrashed())->get()->toArray(),
             'suppliers' => $applySince(Supplier::withTrashed())->get()->toArray(),
-            'store_profile' => StoreProfile::first()?->toArray(),
+            'store_profile' => $this->exportStoreProfilePayload(),
             'cash_shifts' => $applySince(CashShift::withTrashed()->with('user:id,email'))->get()->toArray(),
             'sales' => $salesQuery->get()->map(fn (Sale $sale): array => $this->mapSaleToPayload($sale))->toArray(),
             'purchases' => $applySince(Purchase::withTrashed()->with(['items', 'user:id,email', 'supplier:id,nama']))->get()->toArray(),
@@ -219,6 +220,7 @@ class SyncBatchApplier
             if (! empty($payload['store_profile']) && is_array($payload['store_profile'])) {
                 $profile = StoreProfile::getProfile();
                 if (! $this->isIncomingOlderThanExisting($payload['store_profile'], $profile)) {
+                    $syncedLogoPath = $this->syncIncomingLogoPath($payload['store_profile'], $profile);
                     $this->saveSyncedRecord($profile, [
                         'nama_toko' => $payload['store_profile']['nama_toko'] ?? $profile->nama_toko,
                         'slogan' => $payload['store_profile']['slogan'] ?? $profile->slogan,
@@ -229,6 +231,12 @@ class SyncBatchApplier
                         'footer_struk' => $payload['store_profile']['footer_struk'] ?? $profile->footer_struk,
                         'ukuran_kertas' => $payload['store_profile']['ukuran_kertas'] ?? $profile->ukuran_kertas,
                         'kasir_max_refund' => $payload['store_profile']['kasir_max_refund'] ?? $profile->kasir_max_refund,
+                        'qris_enabled' => (bool) ($payload['store_profile']['qris_enabled'] ?? $profile->qris_enabled),
+                        'qris_mode' => $payload['store_profile']['qris_mode'] ?? $profile->qris_mode,
+                        'qris_static_payload' => $payload['store_profile']['qris_static_payload'] ?? $profile->qris_static_payload,
+                        'qris_merchant_name' => $payload['store_profile']['qris_merchant_name'] ?? $profile->qris_merchant_name,
+                        'qris_merchant_city' => $payload['store_profile']['qris_merchant_city'] ?? $profile->qris_merchant_city,
+                        'logo_path' => $syncedLogoPath,
                     ], $payload['store_profile'], false);
                 }
                 $counts['store_profile'] = 1;
@@ -434,6 +442,7 @@ class SyncBatchApplier
             'bayar' => (float) $sale->bayar,
             'kembali' => (float) $sale->kembali,
             'metode_pembayaran' => $sale->metode_pembayaran ?? 'cash',
+            'payment_reference' => $sale->payment_reference,
             'status_pembayaran' => $sale->status_pembayaran ?? 'lunas',
             'sisa_piutang' => (float) ($sale->sisa_piutang ?? 0),
             'poin_didapat' => (int) ($sale->poin_didapat ?? 0),
@@ -535,6 +544,7 @@ class SyncBatchApplier
                 'bayar' => $saleData['bayar'],
                 'kembali' => $saleData['kembali'],
                 'metode_pembayaran' => $saleData['metode_pembayaran'] ?? 'cash',
+                'payment_reference' => $saleData['payment_reference'] ?? null,
                 'status_pembayaran' => $saleData['status_pembayaran'] ?? 'lunas',
                 'sisa_piutang' => $saleData['sisa_piutang'] ?? 0,
                 'poin_didapat' => $saleData['poin_didapat'] ?? 0,
@@ -1432,5 +1442,80 @@ class SyncBatchApplier
         }
 
         return $productId;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function exportStoreProfilePayload(): ?array
+    {
+        $profile = StoreProfile::first();
+        if (! $profile) {
+            return null;
+        }
+
+        $data = $profile->toArray();
+        $path = (string) ($profile->logo_path ?? '');
+        $data['logo_path'] = $path !== '' ? $path : null;
+        $data['logo_base64'] = null;
+
+        if ($this->isValidStoreLogoPath($path) && Storage::disk('local')->exists($path)) {
+            $bytes = Storage::disk('local')->get($path);
+            if (is_string($bytes) && $bytes !== '' && strlen($bytes) <= 2_500_000) {
+                $data['logo_base64'] = base64_encode($bytes);
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $incoming
+     */
+    protected function syncIncomingLogoPath(array $incoming, StoreProfile $profile): ?string
+    {
+        if (! array_key_exists('logo_path', $incoming)) {
+            return $profile->logo_path;
+        }
+
+        $incomingPath = $incoming['logo_path'];
+        if ($incomingPath === null || $incomingPath === '') {
+            if ($this->isValidStoreLogoPath((string) $profile->logo_path) && Storage::disk('local')->exists((string) $profile->logo_path)) {
+                Storage::disk('local')->delete((string) $profile->logo_path);
+            }
+
+            return null;
+        }
+
+        if (! is_string($incomingPath) || ! $this->isValidStoreLogoPath($incomingPath)) {
+            return $profile->logo_path;
+        }
+
+        $encoded = $incoming['logo_base64'] ?? null;
+        if (! is_string($encoded) || $encoded === '') {
+            return $profile->logo_path;
+        }
+
+        $bytes = base64_decode($encoded, true);
+        if (! is_string($bytes) || $bytes === '' || strlen($bytes) > 2_500_000) {
+            return $profile->logo_path;
+        }
+
+        if (@getimagesizefromstring($bytes) === false) {
+            return $profile->logo_path;
+        }
+
+        if ($profile->logo_path && $profile->logo_path !== $incomingPath && $this->isValidStoreLogoPath($profile->logo_path) && Storage::disk('local')->exists($profile->logo_path)) {
+            Storage::disk('local')->delete($profile->logo_path);
+        }
+
+        Storage::disk('local')->put($incomingPath, $bytes);
+
+        return $incomingPath;
+    }
+
+    protected function isValidStoreLogoPath(string $path): bool
+    {
+        return (bool) preg_match('/^store-logos\/[A-Za-z0-9_-]+\.(png|jpg|jpeg|webp)$/i', $path);
     }
 }

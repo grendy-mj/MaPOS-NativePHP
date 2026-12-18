@@ -10,6 +10,7 @@ use App\Models\Sale;
 use App\Models\StoreProfile;
 use App\Services\EscPosReceiptService;
 use App\Services\MidtransService;
+use App\Services\QrisService;
 use App\Services\SaleService;
 use Flux\Flux;
 use Illuminate\Support\Str;
@@ -92,6 +93,8 @@ class PosIndex extends Component
     public ?string $midtransQrString = null;
 
     public string $midtransStatus = '';
+
+    public string $paymentReference = '';
 
     // Modal Struk / Cetak
     public bool $showReceiptModal = false;
@@ -488,6 +491,7 @@ class PosIndex extends Component
         $this->midtransQrUrl = null;
         $this->midtransQrString = null;
         $this->midtransStatus = '';
+        $this->paymentReference = '';
     }
 
     public function generateMidtransQris(MidtransService $midtrans): void
@@ -805,7 +809,9 @@ class PosIndex extends Component
                 $this->paymentMethod,
                 $this->selectedCustomerId,
                 $this->poinDipakai,
-                $this->potonganPoin
+                $this->potonganPoin,
+                [],
+                filled($this->paymentReference) ? trim($this->paymentReference) : null
             );
 
             $this->lastSaleId = $sale->id;
@@ -901,11 +907,40 @@ class PosIndex extends Component
                 ->get()
             : collect();
 
+        $manualQris = [
+            'enabled' => false,
+            'payload' => null,
+            'merchant_name' => null,
+            'is_static' => false,
+            'fallback_used' => false,
+        ];
+
+        $storeProfile = StoreProfile::getProfile();
+        if ($this->showPaymentModal && $this->paymentMethod === 'qris' && $storeProfile->qris_enabled && filled($storeProfile->qris_static_payload)) {
+            $manualQris['enabled'] = true;
+            $manualQris['merchant_name'] = $storeProfile->qris_merchant_name;
+            $staticPayload = (string) $storeProfile->qris_static_payload;
+
+            if ($storeProfile->qris_mode === 'manual_dynamic' && $this->grandTotal > 0) {
+                try {
+                    $manualQris['payload'] = app(QrisService::class)->generateDynamicQris($staticPayload, (int) round($this->grandTotal));
+                } catch (\Throwable) {
+                    $manualQris['payload'] = $staticPayload;
+                    $manualQris['is_static'] = true;
+                    $manualQris['fallback_used'] = true;
+                }
+            } else {
+                $manualQris['payload'] = $staticPayload;
+                $manualQris['is_static'] = true;
+            }
+        }
+
         return view('livewire.kasir.pos-index', [
             'lastSale' => $lastSale,
             'selectedCustomer' => $selectedCustomer,
             'customerResults' => $customerResults,
             'midtransConfigured' => app(MidtransService::class)->isConfigured(),
+            'manualQris' => $manualQris,
             'isAdmin' => $isAdmin,
             'activeEmployees' => $activeEmployees,
             'activeShift' => $activeShift,

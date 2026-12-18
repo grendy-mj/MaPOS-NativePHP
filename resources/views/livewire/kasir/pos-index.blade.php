@@ -643,7 +643,42 @@
 </div>
 @endif
 @elseif($paymentMethod === 'qris')
-@if($midtransConfigured)
+@if($manualQris['enabled'] && $manualQris['payload'])
+<div class="p-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 space-y-2.5 text-center">
+    @if($manualQris['merchant_name'])
+    <div class="text-[11px] font-bold uppercase tracking-wide text-zinc-700 dark:text-zinc-300">
+        {{ $manualQris['merchant_name'] }}
+    </div>
+    @endif
+
+    <div
+        wire:key="pos-qris-{{ md5($manualQris['payload']) }}"
+        x-data="{ payload: @js($manualQris['payload']) }"
+        x-init="$nextTick(() => { if (payload && typeof window.renderQrisQr === 'function') window.renderQrisQr($refs.qrBox, payload); })"
+        class="inline-block p-2 bg-white rounded-lg border border-zinc-200 mx-auto">
+        <div x-ref="qrBox" class="w-44 h-44 flex items-center justify-center text-[11px] text-zinc-500">Memuat QRIS...</div>
+    </div>
+
+    <div class="text-lg font-black font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
+        Rp {{ number_format($grandTotal, 0, ',', '.') }}
+    </div>
+
+    @if($manualQris['is_static'])
+    <div class="p-2 rounded bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-[11px] text-amber-800 dark:text-amber-300">
+        {{ $manualQris['fallback_used'] ? 'Mode dinamis gagal, memakai QRIS statis.' : 'Mode QRIS Statis:' }} Pelanggan perlu input nominal manual.
+    </div>
+    @endif
+
+    <div class="p-2 rounded bg-zinc-100 dark:bg-zinc-900 text-[11px] text-zinc-700 dark:text-zinc-300">
+        Pastikan dana sudah masuk di HP / Soundbox toko sebelum menekan konfirmasi selesai.
+    </div>
+
+    <div class="text-left">
+        <label for="pos-payment-ref" class="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">Catatan / No. Referensi (opsional)</label>
+        <input id="pos-payment-ref" type="text" wire:model="paymentReference" maxlength="100" placeholder="Contoh: 4 digit RRN / nama pengirim" class="w-full py-1.5 px-2.5 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100" />
+    </div>
+</div>
+@elseif($midtransConfigured)
 @if($midtransOrderId)
 <div @if($showPaymentModal && $midtransStatus==='pending') wire:poll.3s="checkMidtransStatus" @endif class="p-3 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 text-center space-y-2.5">
     <div class="flex items-center justify-between text-[11px] font-mono">

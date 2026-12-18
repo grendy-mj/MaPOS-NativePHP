@@ -64,7 +64,8 @@ class SaleService
         ?string $customerId = null,
         int $poinDipakai = 0,
         float $potonganPoin = 0,
-        array $dropshipData = []
+        array $dropshipData = [],
+        ?string $paymentReference = null
     ): Sale {
         if (empty($cartItems)) {
             throw new InvalidArgumentException('Keranjang belanja kasir tidak boleh kosong.');
@@ -96,7 +97,8 @@ class SaleService
                     $customerId,
                     $poinDipakai,
                     $potonganPoin,
-                    $dropshipData
+                    $dropshipData,
+                    $paymentReference
                 ) {
                     if (! $cashShiftId) {
                         throw new InvalidArgumentException('Shift kasir belum dibuka. Buka shift terlebih dahulu sebelum memproses transaksi.');
@@ -178,6 +180,7 @@ class SaleService
                         'bayar' => $bayar,
                         'kembali' => $kembali,
                         'metode_pembayaran' => $metodePembayaran,
+                        'payment_reference' => $paymentReference,
                         'status_pembayaran' => $statusPembayaran,
                         'sisa_piutang' => $sisaPiutang,
                         'poin_didapat' => $poinDidapat,

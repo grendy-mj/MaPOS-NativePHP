@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Models\StoreProfile;
 use App\Services\EscPosReceiptService;
+use App\Services\QrisService;
 use Flux\Flux;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
@@ -37,6 +38,22 @@ class ProfilToko extends Component
 
     public int $kasir_max_refund = 50000;
 
+    public bool $qris_enabled = false;
+
+    public string $qris_mode = 'manual_dynamic';
+
+    public string $qris_static_payload = '';
+
+    public string $qris_merchant_name = '';
+
+    public string $qris_merchant_city = '';
+
+    public string $qrisValidationError = '';
+
+    public bool $showQrisTestModal = false;
+
+    public string $qrisTestPayload = '';
+
     public $logo = null;
 
     public ?string $currentLogoPath = null;
@@ -55,6 +72,11 @@ class ProfilToko extends Component
         $this->ukuran_kertas = $profile->ukuran_kertas ?? '58mm';
         $this->escpos_printer_name = $profile->escpos_printer_name ?? '';
         $this->kasir_max_refund = (int) ($profile->kasir_max_refund ?? 50000);
+        $this->qris_enabled = (bool) ($profile->qris_enabled ?? false);
+        $this->qris_mode = $profile->qris_mode ?: 'manual_dynamic';
+        $this->qris_static_payload = $profile->qris_static_payload ?? '';
+        $this->qris_merchant_name = $profile->qris_merchant_name ?? '';
+        $this->qris_merchant_city = $profile->qris_merchant_city ?? '';
         $this->currentLogoPath = $profile->logo_path;
     }
 
@@ -86,6 +108,34 @@ class ProfilToko extends Component
                 },
             ],
             'kasir_max_refund' => ['required', 'integer', 'min:0'],
+            'qris_enabled' => ['boolean'],
+            'qris_mode' => ['required', 'in:manual_dynamic,manual_static'],
+            'qris_static_payload' => [
+                'nullable',
+                'string',
+                'max:1024',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! $this->qris_enabled && blank($value)) {
+                        return;
+                    }
+
+                    if ($this->qris_enabled && blank($value)) {
+                        $fail('Payload QRIS statis wajib diisi saat QRIS Manual diaktifkan.');
+
+                        return;
+                    }
+
+                    try {
+                        $parsed = app(QrisService::class)->validateAndParseQris((string) $value);
+                        $this->qris_merchant_name = $parsed['merchant_name'];
+                        $this->qris_merchant_city = $parsed['merchant_city'];
+                        $this->qrisValidationError = '';
+                    } catch (\InvalidArgumentException $e) {
+                        $this->qrisValidationError = $e->getMessage();
+                        $fail($e->getMessage());
+                    }
+                },
+            ],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ];
     }
@@ -127,11 +177,71 @@ class ProfilToko extends Component
         }
 
         unset($validated['logo']);
+        $validated['qris_static_payload'] = filled($validated['qris_static_payload'] ?? null)
+            ? trim((string) $validated['qris_static_payload'])
+            : null;
+        $validated['qris_merchant_name'] = $validated['qris_static_payload'] ? ($this->qris_merchant_name ?: null) : null;
+        $validated['qris_merchant_city'] = $validated['qris_static_payload'] ? ($this->qris_merchant_city ?: null) : null;
+
         $profile->update($validated);
 
         try {
             Flux::toast(variant: 'success', text: 'Profil toko dan format struk berhasil diperbarui.');
         } catch (\Throwable) {
+        }
+    }
+
+    public function updatedQrisStaticPayload(): void
+    {
+        $this->validateQrisPreview();
+    }
+
+    public function validateQrisPreview(): void
+    {
+        $payload = trim($this->qris_static_payload);
+        if ($payload === '') {
+            $this->qris_merchant_name = '';
+            $this->qris_merchant_city = '';
+            $this->qrisValidationError = '';
+
+            return;
+        }
+
+        try {
+            $parsed = app(QrisService::class)->validateAndParseQris($payload);
+            $this->qris_merchant_name = $parsed['merchant_name'];
+            $this->qris_merchant_city = $parsed['merchant_city'];
+            $this->qrisValidationError = '';
+        } catch (\InvalidArgumentException $e) {
+            $this->qris_merchant_name = '';
+            $this->qris_merchant_city = '';
+            $this->qrisValidationError = $e->getMessage();
+        }
+    }
+
+    public function openQrisTestModal(QrisService $qris): void
+    {
+        $payload = trim($this->qris_static_payload);
+        if ($payload === '') {
+            try {
+                Flux::toast(variant: 'warning', text: 'Isi atau unggah QRIS statis terlebih dahulu.');
+            } catch (\Throwable) {
+            }
+
+            return;
+        }
+
+        try {
+            $this->qrisTestPayload = $this->qris_mode === 'manual_dynamic'
+                ? $qris->generateDynamicQris($payload, 100)
+                : $qris->validateAndParseQris($payload)['payload'];
+            $this->showQrisTestModal = true;
+            $this->dispatch('render-qris-test', payload: $this->qrisTestPayload);
+        } catch (\Throwable $e) {
+            try {
+                Flux::toast(variant: 'danger', text: $e->getMessage());
+            } catch (\Throwable) {
+            }
         }
     }
 

@@ -13,6 +13,7 @@ use App\Models\Sale;
 use App\Models\StoreProfile;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\QrisService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -162,4 +163,27 @@ test('admin can upload and remove custom store logo via profil toko', function (
     expect(StoreProfile::getProfile()->fresh()->logo_path)->toBeNull();
     Storage::disk('local')->assertMissing($profile->logo_path);
     $this->get(route('store-logo'))->assertNotFound();
+});
+
+test('admin can save manual qris static payload and generate rp100 test qr', function () {
+    $qris = new QrisService;
+    $body = '00020101021153033605802ID5910MAPOS MART6007BANDUNG';
+    $payload = $body.'6304'.$qris->calculateCrc16($body.'6304');
+
+    $admin = User::where('role', UserRole::Admin)->first();
+
+    Livewire::actingAs($admin)
+        ->test(ProfilToko::class)
+        ->set('qris_enabled', true)
+        ->set('qris_mode', 'manual_dynamic')
+        ->set('qris_static_payload', $payload)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->call('openQrisTestModal')
+        ->assertSet('showQrisTestModal', true);
+
+    $profile = StoreProfile::getProfile()->fresh();
+    expect($profile->qris_enabled)->toBeTrue();
+    expect($profile->qris_merchant_name)->toBe('MAPOS MART');
+    expect($profile->qris_merchant_city)->toBe('BANDUNG');
 });

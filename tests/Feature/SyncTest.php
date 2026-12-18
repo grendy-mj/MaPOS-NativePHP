@@ -21,6 +21,7 @@ use App\Services\SyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -1373,5 +1374,63 @@ class SyncTest extends TestCase
         ])->assertOk();
 
         $this->assertTrue(Hash::check('new-password-123', $user->refresh()->password));
+    }
+
+    public function test_store_logo_syncs_and_clears_across_devices(): void
+    {
+        Storage::fake('local');
+        config(['sync.api_token' => 'test-sync-token']);
+
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $logoPath = 'store-logos/sync-test-logo.png';
+        Storage::disk('local')->put($logoPath, $pngBytes);
+
+        $profile = StoreProfile::getProfile();
+        $profile->update([
+            'logo_path' => $logoPath,
+            'updated_at' => now()->subMinute(),
+        ]);
+
+        $catalogResponse = $this->withHeaders([
+            'Authorization' => 'Bearer test-sync-token',
+        ])->getJson('/api/sync/catalog');
+
+        $catalogResponse->assertOk();
+        $exported = $catalogResponse->json('store_profile');
+        $this->assertSame($logoPath, $exported['logo_path']);
+        $this->assertSame(base64_encode($pngBytes), $exported['logo_base64']);
+
+        // Receiving device starts without the logo file and applies incoming sync payload
+        Storage::disk('local')->delete($logoPath);
+        $profile->update(['logo_path' => null, 'updated_at' => now()->subMinutes(5)]);
+
+        $this->withHeaders([
+            'Authorization' => 'Bearer test-sync-token',
+        ])->postJson('/api/sync/batch', [
+            'store_profile' => [
+                'nama_toko' => $profile->nama_toko,
+                'logo_path' => $logoPath,
+                'logo_base64' => base64_encode($pngBytes),
+                'updated_at' => now()->toIso8601String(),
+            ],
+        ])->assertOk();
+
+        Storage::disk('local')->assertExists($logoPath);
+        $this->assertSame($logoPath, $profile->refresh()->logo_path);
+
+        // Clearing logo propagates deletion
+        $this->withHeaders([
+            'Authorization' => 'Bearer test-sync-token',
+        ])->postJson('/api/sync/batch', [
+            'store_profile' => [
+                'nama_toko' => $profile->nama_toko,
+                'logo_path' => null,
+                'logo_base64' => null,
+                'updated_at' => now()->addMinute()->toIso8601String(),
+            ],
+        ])->assertOk();
+
+        Storage::disk('local')->assertMissing($logoPath);
+        $this->assertNull($profile->refresh()->logo_path);
     }
 }

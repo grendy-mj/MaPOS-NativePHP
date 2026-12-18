@@ -10,6 +10,7 @@ use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\StoreProfile;
 use App\Models\User;
+use App\Services\QrisService;
 use App\Services\SaleService;
 use Illuminate\Support\Facades\Process;
 use Livewire\Livewire;
@@ -304,4 +305,44 @@ test('kasir sees escpos button and sends raw receipt when usb share printer is c
             && $process->command[3] === '/b'
             && $process->command[5] === '\\\\127.0.0.1\\POS58';
     });
+});
+
+test('kasir can complete checkout using manual dynamic qris with payment reference', function () {
+    $qris = new QrisService;
+    $body = '00020101021153033605802ID5910MAPOS MART6007BANDUNG';
+    $payload = $body.'6304'.$qris->calculateCrc16($body.'6304');
+
+    StoreProfile::getProfile()->update([
+        'qris_enabled' => true,
+        'qris_mode' => 'manual_dynamic',
+        'qris_static_payload' => $payload,
+        'qris_merchant_name' => 'MAPOS MART',
+        'qris_merchant_city' => 'BANDUNG',
+    ]);
+
+    $kasir = User::where('role', UserRole::Kasir)->first();
+    $product = Product::where('stok', '>', 5)->first();
+
+    CashShift::create([
+        'user_id' => $kasir->id,
+        'waktu_buka' => now(),
+        'saldo_awal' => 100000,
+        'saldo_akhir_sistem' => 100000,
+        'status' => 'open',
+    ]);
+
+    Livewire::actingAs($kasir)
+        ->test(PosIndex::class)
+        ->call('selectProduct', $product->id)
+        ->call('openPayment')
+        ->set('paymentMethod', 'qris')
+        ->assertSee('MAPOS MART')
+        ->assertSee('Pastikan dana sudah masuk')
+        ->set('paymentReference', 'RRN-9912')
+        ->call('processTransaction')
+        ->assertSet('showReceiptModal', true);
+
+    $sale = Sale::latest('created_at')->first();
+    expect($sale->metode_pembayaran)->toBe('qris');
+    expect($sale->payment_reference)->toBe('RRN-9912');
 });

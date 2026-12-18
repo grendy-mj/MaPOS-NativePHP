@@ -20,6 +20,11 @@ use Illuminate\Support\Once;
  * @property string $ukuran_kertas
  * @property string|null $escpos_printer_name
  * @property int $kasir_max_refund
+ * @property bool $qris_enabled
+ * @property string $qris_mode
+ * @property string|null $qris_static_payload
+ * @property string|null $qris_merchant_name
+ * @property string|null $qris_merchant_city
  * @property string|null $sync_server_url
  * @property string|null $sync_api_token
  * @property string|null $sync_branch_id
@@ -43,6 +48,11 @@ class StoreProfile extends Model
         'ukuran_kertas',
         'escpos_printer_name',
         'kasir_max_refund',
+        'qris_enabled',
+        'qris_mode',
+        'qris_static_payload',
+        'qris_merchant_name',
+        'qris_merchant_city',
         'sync_server_url',
         'sync_api_token',
         'sync_branch_id',
@@ -62,6 +72,7 @@ class StoreProfile extends Model
     {
         return [
             'kasir_max_refund' => 'integer',
+            'qris_enabled' => 'boolean',
             'sync_api_token' => 'encrypted',
         ];
     }
