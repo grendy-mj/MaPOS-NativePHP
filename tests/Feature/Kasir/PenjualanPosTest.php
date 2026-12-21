@@ -346,3 +346,40 @@ test('kasir can complete checkout using manual dynamic qris with payment referen
     expect($sale->metode_pembayaran)->toBe('qris');
     expect($sale->payment_reference)->toBe('RRN-9912');
 });
+
+test('sale service recomputes tampered prices and totals from database', function () {
+    $kasir = User::where('role', UserRole::Kasir)->first();
+    $product = Product::where('stok', '>', 5)->first();
+    $expectedUnit = (float) $product->resolveUnitPriceForQty(2)['harga'];
+    $discount = $product->resolveEffectiveDiscount();
+    $expectedTotal = round(($expectedUnit - ($expectedUnit * ($discount / 100))) * 2, 2);
+
+    $shift = CashShift::create([
+        'user_id' => $kasir->id,
+        'waktu_buka' => now(),
+        'saldo_awal' => 100000,
+        'saldo_akhir_sistem' => 100000,
+        'status' => 'open',
+    ]);
+
+    $sale = app(SaleService::class)->processSale(
+        $kasir,
+        [[
+            'product_id' => $product->id,
+            'kode_produk' => $product->kode_produk,
+            'nama' => $product->nama,
+            'harga_satuan' => 1.0,
+            'qty' => 2,
+            'subtotal' => 2.0,
+        ]],
+        total: 2.0,
+        bayar: $expectedTotal,
+        kembali: 0.0,
+        cashShiftId: $shift->id,
+        metodePembayaran: 'cash'
+    );
+
+    expect((float) $sale->total)->toBe($expectedTotal);
+    expect((float) $sale->items->first()->harga_satuan)->toBe($expectedUnit);
+    expect((float) $sale->items->first()->subtotal)->toBe($expectedTotal);
+});

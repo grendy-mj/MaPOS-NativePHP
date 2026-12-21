@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\StockMovementType;
 use App\Models\CashShift;
 use App\Models\Customer;
+use App\Models\Dropshipper;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -75,8 +76,12 @@ class SaleService
             throw new InvalidArgumentException('Metode pembayaran tidak valid.');
         }
 
-        if ($metodePembayaran === 'cash' && $bayar < $total) {
-            throw new InvalidArgumentException('Uang bayar kurang dari total belanja.');
+        if ($bayar < 0) {
+            throw new InvalidArgumentException('Nominal pembayaran tidak boleh negatif.');
+        }
+
+        if ($poinDipakai < 0) {
+            throw new InvalidArgumentException('Jumlah poin yang ditukar tidak valid.');
         }
 
         if ($metodePembayaran === 'tempo' && empty($customerId)) {
@@ -89,14 +94,11 @@ class SaleService
                 return DB::transaction(function () use (
                     $kasir,
                     $cartItems,
-                    $total,
                     $bayar,
-                    $kembali,
                     $cashShiftId,
                     $metodePembayaran,
                     $customerId,
                     $poinDipakai,
-                    $potonganPoin,
                     $dropshipData,
                     $paymentReference
                 ) {
@@ -115,8 +117,87 @@ class SaleService
                         throw new InvalidArgumentException('Shift kasir tidak valid atau sudah ditutup. Silakan buka shift aktif.');
                     }
 
+                    // Recompute prices, discounts, subtotals, and stock strictly from locked DB records.
+                    $preparedLines = [];
+                    $serverRawTotal = 0.0;
+                    $requestedQtyByProduct = [];
+
+                    foreach ($cartItems as $item) {
+                        $productId = (string) ($item['product_id'] ?? '');
+                        if ($productId === '') {
+                            throw new InvalidArgumentException('Produk pada keranjang tidak valid.');
+                        }
+
+                        $qty = (int) ($item['qty'] ?? 0);
+                        if ($qty <= 0) {
+                            throw new InvalidArgumentException('Jumlah item belanja harus lebih dari 0.');
+                        }
+
+                        $requestedQtyByProduct[$productId] = ($requestedQtyByProduct[$productId] ?? 0) + $qty;
+                    }
+
+                    foreach ($requestedQtyByProduct as $productId => $qty) {
+                        /** @var Product $product */
+                        $product = Product::lockForUpdate()->findOrFail($productId);
+
+                        if ($product->stok < $qty) {
+                            throw new InvalidArgumentException("Stok tidak mencukupi untuk [{$product->nama}]. Stok tersedia: {$product->stok}, diminta: {$qty}.");
+                        }
+
+                        $pricing = $product->resolveUnitPriceForQty($qty);
+                        $unitPrice = (float) $pricing['harga'];
+                        $discountPercent = $product->resolveEffectiveDiscount();
+                        $unitAfterDiscount = $unitPrice - ($unitPrice * ($discountPercent / 100));
+                        $lineSubtotal = round($unitAfterDiscount * $qty, 2);
+
+                        $serverRawTotal += $lineSubtotal;
+                        $preparedLines[] = [
+                            'product' => $product,
+                            'qty' => $qty,
+                            'harga_satuan' => $unitPrice,
+                            'subtotal' => $lineSubtotal,
+                        ];
+                    }
+
+                    if (! empty($dropshipData['is_dropship']) && ! empty($dropshipData['dropshipper_id']) && $serverRawTotal > 0) {
+                        $dropshipper = Dropshipper::find($dropshipData['dropshipper_id']);
+                        if ($dropshipper && (float) $dropshipper->diskon_khusus > 0) {
+                            $dropshipDiscount = (float) round($serverRawTotal * ((float) $dropshipper->diskon_khusus / 100), 0);
+                            $serverRawTotal = max(0.0, $serverRawTotal - $dropshipDiscount);
+                        }
+                    }
+
+                    $noTransaksi = $this->generateTransactionNumber();
+
+                    $customer = null;
+                    $effectivePoinDipakai = 0;
+                    $serverPotonganPoin = 0.0;
+
+                    if ($customerId) {
+                        /** @var Customer $customer */
+                        $customer = Customer::lockForUpdate()->findOrFail($customerId);
+
+                        if ($poinDipakai > 0 && $serverRawTotal > 0) {
+                            if ($customer->poin < $poinDipakai) {
+                                throw new InvalidArgumentException("Poin member tidak mencukupi (tersedia: {$customer->poin} poin).");
+                            }
+
+                            $maxPotongan = min($serverRawTotal, (float) ($poinDipakai * 100));
+                            $effectivePoinDipakai = (int) floor($maxPotongan / 100);
+                            $serverPotonganPoin = (float) ($effectivePoinDipakai * 100);
+                            $customer->poin -= $effectivePoinDipakai;
+                        }
+                    }
+
+                    $serverTotal = max(0.0, round($serverRawTotal - $serverPotonganPoin, 2));
+                    $kembali = 0.0;
+
                     if ($metodePembayaran === 'cash') {
-                        $kembali = max(0.0, round($bayar - $total, 2));
+                        if ($bayar < $serverTotal) {
+                            throw new InvalidArgumentException('Uang bayar kurang dari total belanja.');
+                        }
+
+                        $kembali = max(0.0, round($bayar - $serverTotal, 2));
                         $availableChange = max(0.0, round((float) $shift->saldo_saat_ini, 2));
 
                         if ($kembali > 0 && $kembali > $availableChange) {
@@ -126,42 +207,27 @@ class SaleService
                         }
                     }
 
-                    $noTransaksi = $this->generateTransactionNumber();
-
-                    $customer = null;
-                    if ($customerId) {
-                        /** @var Customer $customer */
-                        $customer = Customer::lockForUpdate()->findOrFail($customerId);
-
-                        if ($poinDipakai > 0) {
-                            if ($customer->poin < $poinDipakai) {
-                                throw new InvalidArgumentException("Poin member tidak mencukupi (tersedia: {$customer->poin} poin).");
-                            }
-                            $customer->poin -= $poinDipakai;
-                        }
-                    }
-
                     $statusPembayaran = 'lunas';
                     $sisaPiutang = 0.0;
 
                     if ($metodePembayaran === 'tempo') {
                         $statusPembayaran = 'piutang';
-                        $sisaPiutang = $total;
+                        $sisaPiutang = $serverTotal;
                         $bayar = 0.0;
                         $kembali = 0.0;
 
-                        if ($customer->limit_kredit <= 0 || ($customer->piutang_berjalan + $total) > $customer->limit_kredit) {
+                        if ($customer->limit_kredit <= 0 || ($customer->piutang_berjalan + $serverTotal) > $customer->limit_kredit) {
                             throw new InvalidArgumentException('Limit kredit pelanggan tidak mencukupi untuk transaksi bon/tempo ini.');
                         }
 
-                        $customer->piutang_berjalan += $total;
+                        $customer->piutang_berjalan += $serverTotal;
                     } elseif (in_array($metodePembayaran, ['qris', 'transfer'], true)) {
-                        $bayar = $total;
+                        $bayar = $serverTotal;
                         $kembali = 0.0;
                     }
 
-                    $poinDidapat = ($customer && $statusPembayaran === 'lunas' && $total >= 10000)
-                        ? (int) floor($total / 10000)
+                    $poinDidapat = ($customer && $statusPembayaran === 'lunas' && $serverTotal >= 10000)
+                        ? (int) floor($serverTotal / 10000)
                         : 0;
 
                     if ($customer) {
@@ -176,7 +242,7 @@ class SaleService
                         'cash_shift_id' => $cashShiftId,
                         'customer_id' => $customer?->id,
                         'waktu' => now(),
-                        'total' => $total,
+                        'total' => $serverTotal,
                         'bayar' => $bayar,
                         'kembali' => $kembali,
                         'metode_pembayaran' => $metodePembayaran,
@@ -184,8 +250,8 @@ class SaleService
                         'status_pembayaran' => $statusPembayaran,
                         'sisa_piutang' => $sisaPiutang,
                         'poin_didapat' => $poinDidapat,
-                        'poin_dipakai' => $poinDipakai,
-                        'potongan_poin' => $potonganPoin,
+                        'poin_dipakai' => $effectivePoinDipakai,
+                        'potongan_poin' => $serverPotonganPoin,
                         'is_dropship' => (bool) ($dropshipData['is_dropship'] ?? false),
                         'dropshipper_id' => $dropshipData['dropshipper_id'] ?? null,
                         'dropship_penerima_nama' => $dropshipData['penerima_nama'] ?? null,
@@ -193,20 +259,11 @@ class SaleService
                         'dropship_penerima_alamat' => $dropshipData['penerima_alamat'] ?? null,
                     ]);
 
-                    // 2. Loop setiap item belanja, kunci record produk, potong stok, dan catat pergerakan stok
-                    foreach ($cartItems as $item) {
+                    // 2. Potong stok, simpan item penjualan tervalidasi, dan catat pergerakan stok
+                    foreach ($preparedLines as $line) {
                         /** @var Product $product */
-                        $product = Product::lockForUpdate()->findOrFail($item['product_id']);
-
-                        $qty = (int) $item['qty'];
-                        if ($qty <= 0) {
-                            throw new InvalidArgumentException("Jumlah item untuk [{$product->nama}] tidak valid.");
-                        }
-
-                        if ($product->stok < $qty) {
-                            throw new InvalidArgumentException("Stok tidak mencukupi untuk [{$product->nama}]. Stok tersedia: {$product->stok}, diminta: {$qty}.");
-                        }
-
+                        $product = $line['product'];
+                        $qty = $line['qty'];
                         $saldoSesudah = $product->stok - $qty;
 
                         // Kurangi stok etalase terlebih dahulu jika mencukupi, sisanya dari gudang
@@ -221,25 +278,22 @@ class SaleService
                             $stokGudang = max(0, $stokGudang - $sisaQty);
                         }
 
-                        // Update stok produk
                         $product->update([
                             'stok_etalase' => $stokEtalase,
                             'stok_gudang' => $stokGudang,
                             'stok' => $saldoSesudah,
                         ]);
 
-                        // Buat item penjualan
                         SaleItem::create([
                             'sale_id' => $sale->id,
                             'product_id' => $product->id,
                             'kode_produk' => $product->kode_produk,
                             'nama_produk' => $product->nama,
                             'qty' => $qty,
-                            'harga_satuan' => (float) $item['harga_satuan'],
-                            'subtotal' => (float) $item['subtotal'],
+                            'harga_satuan' => $line['harga_satuan'],
+                            'subtotal' => $line['subtotal'],
                         ]);
 
-                        // Catat mutasi di kartu stok
                         StockMovement::create([
                             'product_id' => $product->id,
                             'jenis' => StockMovementType::Penjualan,

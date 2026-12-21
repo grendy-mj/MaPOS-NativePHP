@@ -131,3 +131,28 @@ test('laporan penjualan computes top products, peak hours, and exports csv clean
         ->call('exportCsv')
         ->assertFileDownloaded('laporan-stok-aset-'.date('Ymd').'.csv');
 });
+
+test('sales csv export neutralizes spreadsheet formula injection', function () {
+    $admin = User::where('role', UserRole::Admin)->first();
+    $kasir = User::factory()->create([
+        'name' => '=CMD|calc!A0',
+        'role' => UserRole::Kasir,
+    ]);
+
+    Sale::create([
+        'no_transaksi' => 'TRX-CSV-001',
+        'kasir_id' => $kasir->id,
+        'waktu' => now(),
+        'total' => 10000,
+        'bayar' => 10000,
+        'kembali' => 0,
+    ]);
+
+    $response = Livewire::actingAs($admin)
+        ->test(LaporanPenjualan::class)
+        ->call('setPeriod', 'today')
+        ->call('exportCsv');
+
+    $csv = $response->effects['download']['content'] ?? '';
+    expect(base64_decode($csv))->toContain("'=CMD|calc!A0");
+});

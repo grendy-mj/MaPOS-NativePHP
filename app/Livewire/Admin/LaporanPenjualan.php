@@ -144,12 +144,12 @@ class LaporanPenjualan extends Component
 
             foreach ($sales as $s) {
                 fputcsv($out, [
-                    $s->no_transaksi,
+                    $this->sanitizeCsvCell($s->no_transaksi),
                     $s->waktu->format('Y-m-d H:i:s'),
-                    $s->nama_kasir_struk,
-                    $s->customer?->nama ?? '-',
-                    strtoupper($s->metode_pembayaran ?? 'cash'),
-                    strtoupper($s->status_pembayaran ?? 'lunas'),
+                    $this->sanitizeCsvCell($s->nama_kasir_struk),
+                    $this->sanitizeCsvCell($s->customer?->nama ?? '-'),
+                    $this->sanitizeCsvCell(strtoupper($s->metode_pembayaran ?? 'cash')),
+                    $this->sanitizeCsvCell(strtoupper($s->status_pembayaran ?? 'lunas')),
                     $s->items->sum('qty'),
                     (float) $s->total,
                     (float) $s->bayar,
@@ -162,6 +162,16 @@ class LaporanPenjualan extends Component
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    protected function sanitizeCsvCell(mixed $value): string
+    {
+        $str = (string) $value;
+        if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$str;
+        }
+
+        return $str;
     }
 
     public function render()

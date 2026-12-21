@@ -253,10 +253,24 @@
                     box: { x: 40, y: 40, size: 220 },
                     dragging: false,
                     dragOffset: { x: 0, y: 0 },
-                    handlePosterSelect(e) {
+                    async handlePosterSelect(e) {
                         const file = e.target.files?.[0];
                         if (!file) return;
                         this.decodeError = '';
+                        e.target.value = '';
+
+                        if (typeof window.decodeQrisImageFile === 'function') {
+                            try {
+                                const direct = await window.decodeQrisImageFile(file);
+                                if (direct) {
+                                    $wire.set('qris_static_payload', direct);
+                                    return;
+                                }
+                            } catch {
+                                // Fall back to cropper modal for noisy posters
+                            }
+                        }
+
                         const reader = new FileReader();
                         reader.onload = () => {
                             const img = new Image();
@@ -268,13 +282,13 @@
                             img.src = reader.result;
                         };
                         reader.readAsDataURL(file);
-                        e.target.value = '';
                     },
                     initCanvas() {
                         const c = this.$refs.cropCanvas;
                         if (!c || !this.imgEl) return;
                         const maxW = 360;
-                        const scale = Math.min(1, maxW / this.imgEl.width);
+                        const maxH = 380;
+                        const scale = Math.min(1, maxW / this.imgEl.width, maxH / this.imgEl.height);
                         c.width = Math.round(this.imgEl.width * scale);
                         c.height = Math.round(this.imgEl.height * scale);
                         const s = Math.round(Math.min(c.width, c.height) * 0.65);
@@ -303,19 +317,25 @@
                         ctx.lineWidth = 2;
                         ctx.strokeRect(this.box.x, this.box.y, this.box.size, this.box.size);
                     },
+                    canvasCoords(e) {
+                        const c = this.$refs.cropCanvas;
+                        const rect = c.getBoundingClientRect();
+                        return {
+                            px: (e.clientX - rect.left) * (c.width / rect.width),
+                            py: (e.clientY - rect.top) * (c.height / rect.height),
+                        };
+                    },
                     startDrag(e) {
-                        const rect = this.$refs.cropCanvas.getBoundingClientRect();
-                        const px = e.clientX - rect.left;
-                        const py = e.clientY - rect.top;
+                        const { px, py } = this.canvasCoords(e);
                         this.dragging = true;
                         this.dragOffset = { x: px - this.box.x, y: py - this.box.y };
                     },
                     onDrag(e) {
                         if (!this.dragging) return;
                         const c = this.$refs.cropCanvas;
-                        const rect = c.getBoundingClientRect();
-                        const nx = Math.max(0, Math.min(c.width - this.box.size, (e.clientX - rect.left) - this.dragOffset.x));
-                        const ny = Math.max(0, Math.min(c.height - this.box.size, (e.clientY - rect.top) - this.dragOffset.y));
+                        const { px, py } = this.canvasCoords(e);
+                        const nx = Math.max(0, Math.min(c.width - this.box.size, px - this.dragOffset.x));
+                        const ny = Math.max(0, Math.min(c.height - this.box.size, py - this.dragOffset.y));
                         this.box.x = Math.round(nx);
                         this.box.y = Math.round(ny);
                         this.draw();
@@ -342,13 +362,19 @@
                         try {
                             const scaleX = this.imgEl.width / c.width;
                             const scaleY = this.imgEl.height / c.height;
+                            const srcW = Math.round(this.box.size * scaleX);
+                            const srcH = Math.round(this.box.size * scaleY);
+                            const pad = Math.max(24, Math.round(Math.max(srcW, srcH) * 0.08));
                             const out = document.createElement('canvas');
-                            out.width = Math.round(this.box.size * scaleX);
-                            out.height = Math.round(this.box.size * scaleY);
-                            out.getContext('2d').drawImage(
+                            out.width = srcW + (pad * 2);
+                            out.height = srcH + (pad * 2);
+                            const outCtx = out.getContext('2d');
+                            outCtx.fillStyle = '#ffffff';
+                            outCtx.fillRect(0, 0, out.width, out.height);
+                            outCtx.drawImage(
                                 this.imgEl,
-                                this.box.x * scaleX, this.box.y * scaleY, out.width, out.height,
-                                0, 0, out.width, out.height
+                                this.box.x * scaleX, this.box.y * scaleY, srcW, srcH,
+                                pad, pad, srcW, srcH
                             );
                             const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
                             const file = new File([blob], 'qris-crop.png', { type: 'image/png' });

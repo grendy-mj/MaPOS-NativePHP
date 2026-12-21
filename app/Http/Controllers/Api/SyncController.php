@@ -42,15 +42,16 @@ class SyncController extends Controller
             'sales.*.cash_shift_id' => ['nullable', 'string'],
             'sales.*.customer_id' => ['nullable', 'string'],
             'sales.*.waktu' => ['required'],
-            'sales.*.total' => ['required', 'numeric'],
-            'sales.*.bayar' => ['required', 'numeric'],
-            'sales.*.kembali' => ['required', 'numeric'],
+            'sales.*.total' => ['required', 'numeric', 'min:0'],
+            'sales.*.bayar' => ['required', 'numeric', 'min:0'],
+            'sales.*.kembali' => ['required', 'numeric', 'min:0'],
             'sales.*.metode_pembayaran' => ['nullable', 'string', 'max:20'],
+            'sales.*.payment_reference' => ['nullable', 'string', 'max:100'],
             'sales.*.status_pembayaran' => ['nullable', 'string', 'max:20'],
-            'sales.*.sisa_piutang' => ['nullable', 'numeric'],
-            'sales.*.poin_didapat' => ['nullable', 'integer'],
-            'sales.*.poin_dipakai' => ['nullable', 'integer'],
-            'sales.*.potongan_poin' => ['nullable', 'numeric'],
+            'sales.*.sisa_piutang' => ['nullable', 'numeric', 'min:0'],
+            'sales.*.poin_didapat' => ['nullable', 'integer', 'min:0'],
+            'sales.*.poin_dipakai' => ['nullable', 'integer', 'min:0'],
+            'sales.*.potongan_poin' => ['nullable', 'numeric', 'min:0'],
             'sales.*.is_dropship' => ['nullable', 'boolean'],
             'sales.*.dropshipper_id' => ['nullable', 'string'],
             'sales.*.dropship_penerima_nama' => ['nullable', 'string', 'max:150'],
@@ -63,9 +64,9 @@ class SyncController extends Controller
             'sales.*.items.*.product_id' => ['required', 'string'],
             'sales.*.items.*.kode_produk' => ['required', 'string'],
             'sales.*.items.*.nama_produk' => ['required', 'string'],
-            'sales.*.items.*.qty' => ['required', 'integer'],
-            'sales.*.items.*.harga_satuan' => ['required', 'numeric'],
-            'sales.*.items.*.subtotal' => ['required', 'numeric'],
+            'sales.*.items.*.qty' => ['required', 'integer', 'min:1'],
+            'sales.*.items.*.harga_satuan' => ['required', 'numeric', 'min:0'],
+            'sales.*.items.*.subtotal' => ['required', 'numeric', 'min:0'],
         ]);
 
         $syncedIds = [];
@@ -86,10 +87,33 @@ class SyncController extends Controller
      */
     public function syncBatch(Request $request): JsonResponse
     {
-        $payload = $request->all();
+        $payload = $request->validate([
+            'users' => ['nullable', 'array'],
+            'golongans' => ['nullable', 'array'],
+            'products' => ['nullable', 'array'],
+            'jabatans' => ['nullable', 'array'],
+            'employees' => ['nullable', 'array'],
+            'customers' => ['nullable', 'array'],
+            'dropshippers' => ['nullable', 'array'],
+            'suppliers' => ['nullable', 'array'],
+            'store_profile' => ['nullable', 'array'],
+            'cash_shifts' => ['nullable', 'array'],
+            'sales' => ['nullable', 'array'],
+            'purchases' => ['nullable', 'array'],
+            'sale_payments' => ['nullable', 'array'],
+            'purchase_payments' => ['nullable', 'array'],
+            'sale_returns' => ['nullable', 'array'],
+            'purchase_returns' => ['nullable', 'array'],
+            'payrolls' => ['nullable', 'array'],
+            'pengeluarans' => ['nullable', 'array'],
+            'stock_movements' => ['nullable', 'array'],
+            'branch_id' => ['nullable', 'string', 'max:60'],
+        ]);
+
         $result = $this->applier->apply(
             $payload,
-            deductStockOnNewSales: true
+            deductStockOnNewSales: true,
+            allowPrivilegedSync: false
         );
 
         return response()->json([

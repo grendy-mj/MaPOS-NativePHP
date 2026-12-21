@@ -2,11 +2,13 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -36,6 +38,10 @@ class AppServiceProvider extends ServiceProvider
                 ],
             ]);
         }
+
+        Livewire::addPersistentMiddleware([
+            EnsureRole::class,
+        ]);
 
         $this->configureDefaults();
     }

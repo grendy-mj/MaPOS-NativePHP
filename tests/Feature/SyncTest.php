@@ -17,6 +17,7 @@ use App\Models\StoreProfile;
 use App\Models\User;
 use App\Services\ReturnService;
 use App\Services\SaleService;
+use App\Services\SyncBatchApplier;
 use App\Services\SyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -1400,37 +1401,93 @@ class SyncTest extends TestCase
         $this->assertSame($logoPath, $exported['logo_path']);
         $this->assertSame(base64_encode($pngBytes), $exported['logo_base64']);
 
-        // Receiving device starts without the logo file and applies incoming sync payload
+        // Receiving Desktop applies central Web catalog payload (pull = privileged sync allowed)
         Storage::disk('local')->delete($logoPath);
         $profile->update(['logo_path' => null, 'updated_at' => now()->subMinutes(5)]);
 
-        $this->withHeaders([
-            'Authorization' => 'Bearer test-sync-token',
-        ])->postJson('/api/sync/batch', [
+        $applier = app(SyncBatchApplier::class);
+        $applier->apply([
             'store_profile' => [
                 'nama_toko' => $profile->nama_toko,
                 'logo_path' => $logoPath,
                 'logo_base64' => base64_encode($pngBytes),
                 'updated_at' => now()->toIso8601String(),
             ],
-        ])->assertOk();
+        ], allowPrivilegedSync: true);
 
         Storage::disk('local')->assertExists($logoPath);
         $this->assertSame($logoPath, $profile->refresh()->logo_path);
 
-        // Clearing logo propagates deletion
-        $this->withHeaders([
-            'Authorization' => 'Bearer test-sync-token',
-        ])->postJson('/api/sync/batch', [
+        // Clearing logo propagates deletion on pull
+        $applier->apply([
             'store_profile' => [
                 'nama_toko' => $profile->nama_toko,
                 'logo_path' => null,
                 'logo_base64' => null,
                 'updated_at' => now()->addMinute()->toIso8601String(),
             ],
-        ])->assertOk();
+        ], allowPrivilegedSync: true);
 
         Storage::disk('local')->assertMissing($logoPath);
         $this->assertNull($profile->refresh()->logo_path);
+    }
+
+    public function test_sync_batch_blocks_admin_escalation_and_store_profile_overwrite(): void
+    {
+        config(['sync.api_token' => 'test-sync-token']);
+
+        $admin = User::factory()->create([
+            'email' => 'boss@mapos.com',
+            'role' => UserRole::Admin,
+            'password' => Hash::make('original-admin-pw'),
+            'updated_at' => now()->subHour(),
+        ]);
+
+        $kasir = User::factory()->create([
+            'email' => 'staff@mapos.com',
+            'role' => UserRole::Kasir,
+            'updated_at' => now()->subHour(),
+        ]);
+
+        $profile = StoreProfile::getProfile();
+        $profile->update([
+            'qris_static_payload' => 'LEGIT-QRIS',
+            'updated_at' => now()->subHour(),
+        ]);
+
+        $this->withToken('test-sync-token')->postJson('/api/sync/batch', [
+            'users' => [
+                [
+                    'name' => 'Hacked Admin',
+                    'email' => 'boss@mapos.com',
+                    'role' => 'admin',
+                    'password' => Hash::make('attacker-pw'),
+                    'updated_at' => now()->toIso8601String(),
+                ],
+                [
+                    'name' => 'Promoted Kasir',
+                    'email' => 'staff@mapos.com',
+                    'role' => 'admin',
+                    'updated_at' => now()->toIso8601String(),
+                ],
+                [
+                    'name' => 'Rogue Admin',
+                    'email' => 'rogue@mapos.com',
+                    'role' => 'admin',
+                    'password' => Hash::make('rogue-pw'),
+                    'updated_at' => now()->toIso8601String(),
+                ],
+            ],
+            'store_profile' => [
+                'nama_toko' => 'HIJACKED STORE',
+                'qris_static_payload' => 'ATTACKER-QRIS',
+                'updated_at' => now()->toIso8601String(),
+            ],
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('original-admin-pw', $admin->refresh()->password));
+        $this->assertSame(UserRole::Kasir, $kasir->refresh()->role);
+        $this->assertDatabaseMissing('users', ['email' => 'rogue@mapos.com']);
+        $this->assertSame('LEGIT-QRIS', $profile->refresh()->qris_static_payload);
     }
 }

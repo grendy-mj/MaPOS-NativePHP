@@ -14,8 +14,8 @@ return [
     // Central Server URL (where the web application is hosted)
     'server_url' => env('MAPOS_SYNC_SERVER_URL', 'http://127.0.0.1:8080'),
 
-    // Secret Token for authenticating sync requests
-    'api_token' => env('MAPOS_SYNC_API_TOKEN', 'mapos-local-sync-secret-token'),
+    // Secret Token for authenticating sync requests (must be set explicitly; fails closed when empty)
+    'api_token' => env('MAPOS_SYNC_API_TOKEN', ''),
 
     // Branch Information
     'branch_id' => env('MAPOS_BRANCH_ID', 'branch-utama'),

@@ -62,6 +62,8 @@ class SyncIndex extends Component
 
     public function saveSyncConfig(): void
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $this->validate([
             'syncServerUrl' => ['required', 'url', 'max:255'],
             'syncBranchId' => ['required', 'string', 'max:40', 'regex:/^[a-zA-Z0-9_-]+$/'],
@@ -124,6 +126,8 @@ class SyncIndex extends Component
 
     public function resetSyncConfig(): void
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $this->validate([
             'adminPassword' => ['required', 'string', 'current_password'],
         ], [
@@ -265,6 +269,8 @@ class SyncIndex extends Component
 
     public function downloadSqliteBackup(): ?BinaryFileResponse
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $destPath = $this->createLocalBackup();
         if (! $destPath || ! file_exists($destPath)) {
             return null;
@@ -275,6 +281,8 @@ class SyncIndex extends Component
 
     public function downloadSavedBackup(string $filename): ?BinaryFileResponse
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $safeName = basename($filename);
         if (! str_ends_with($safeName, '.sqlite')) {
             return null;
@@ -290,6 +298,8 @@ class SyncIndex extends Component
 
     public function deleteBackup(string $filename): void
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $safeName = basename($filename);
         if (! str_ends_with($safeName, '.sqlite')) {
             return;

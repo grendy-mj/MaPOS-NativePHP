@@ -106,15 +106,15 @@ class SyncBatchApplier
      * @param  list<string>  $protectedStockProductIds
      * @return array{counts: array<string, int>, synced_sale_ids: list<string>}
      */
-    public function apply(array $payload, bool $deductStockOnNewSales = false, array $protectedStockProductIds = []): array
+    public function apply(array $payload, bool $deductStockOnNewSales = false, array $protectedStockProductIds = [], bool $allowPrivilegedSync = true): array
     {
         $fallbackUserId = $this->resolveFallbackUserId();
         $counts = [];
         $syncedSaleIds = [];
 
-        DB::transaction(function () use ($payload, $fallbackUserId, $deductStockOnNewSales, $protectedStockProductIds, &$counts, &$syncedSaleIds): void {
+        DB::transaction(function () use ($payload, $fallbackUserId, $deductStockOnNewSales, $protectedStockProductIds, $allowPrivilegedSync, &$counts, &$syncedSaleIds): void {
             if (! empty($payload['users']) && is_array($payload['users'])) {
-                $counts['users'] = $this->syncUsers($payload['users']);
+                $counts['users'] = $this->syncUsers($payload['users'], $allowPrivilegedSync);
             }
 
             $userIdsByEmail = $this->loadUserIdsByEmail();
@@ -217,7 +217,7 @@ class SyncBatchApplier
                 ], 'nama', $supplierMap);
             }
 
-            if (! empty($payload['store_profile']) && is_array($payload['store_profile'])) {
+            if ($allowPrivilegedSync && ! empty($payload['store_profile']) && is_array($payload['store_profile'])) {
                 $profile = StoreProfile::getProfile();
                 if (! $this->isIncomingOlderThanExisting($payload['store_profile'], $profile)) {
                     $syncedLogoPath = $this->syncIncomingLogoPath($payload['store_profile'], $profile);
@@ -872,7 +872,7 @@ class SyncBatchApplier
     /**
      * @param  array<int, array<string, mixed>>  $rows
      */
-    protected function syncUsers(array $rows): int
+    protected function syncUsers(array $rows, bool $allowPrivilegedSync = true): int
     {
         $count = 0;
         foreach ($rows as $row) {
@@ -880,12 +880,20 @@ class SyncBatchApplier
                 continue;
             }
 
+            $incomingRole = (string) ($row['role'] ?? 'kasir');
             $incomingPassword = (is_string($row['password'] ?? null) && password_get_info($row['password'])['algo'] !== null)
                 ? $row['password']
                 : null;
 
             $user = User::whereRaw('LOWER(email) = ?', [strtolower((string) $row['email'])])->first();
             if ($user) {
+                $existingRole = $user->role?->value ?? (string) $user->role;
+
+                // Branch terminals cannot modify admin accounts or escalate roles on the central server.
+                if (! $allowPrivilegedSync && $existingRole === 'admin') {
+                    continue;
+                }
+
                 if ($this->isIncomingOlderThanExisting($row, $user)) {
                     $count++;
 
@@ -894,19 +902,28 @@ class SyncBatchApplier
 
                 $attributes = [
                     'name' => $row['name'] ?? $user->name,
-                    'role' => $row['role'] ?? $user->role,
                 ];
+
+                if ($allowPrivilegedSync) {
+                    $attributes['role'] = $incomingRole ?: $existingRole;
+                }
+
                 if ($incomingPassword !== null) {
                     $attributes['password'] = $incomingPassword;
                 }
 
                 $this->saveSyncedRecord($user, $attributes, $row, false);
             } else {
+                // Branch terminals cannot create admin accounts on the central server.
+                if (! $allowPrivilegedSync && $incomingRole === 'admin') {
+                    continue;
+                }
+
                 $newUser = new User;
                 $this->saveSyncedRecord($newUser, [
                     'name' => $row['name'] ?? 'Staff MaPOS',
                     'email' => $row['email'],
-                    'role' => $row['role'] ?? 'kasir',
+                    'role' => $allowPrivilegedSync ? $incomingRole : 'kasir',
                     'password' => $incomingPassword ?? Hash::make(Str::random(24)),
                     'email_verified_at' => now(),
                 ], $row, false);

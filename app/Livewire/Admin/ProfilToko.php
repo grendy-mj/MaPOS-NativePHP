@@ -158,6 +158,8 @@ class ProfilToko extends Component
 
     public function save(): void
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $validated = $this->validate();
         $validated['escpos_printer_name'] = filled($validated['escpos_printer_name'] ?? null)
             ? trim((string) $validated['escpos_printer_name'])
@@ -247,6 +249,8 @@ class ProfilToko extends Component
 
     public function removeLogo(): void
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         $profile = StoreProfile::getProfile();
         if ($profile->logo_path && str_starts_with($profile->logo_path, 'store-logos/') && Storage::disk('local')->exists($profile->logo_path)) {
             Storage::disk('local')->delete($profile->logo_path);

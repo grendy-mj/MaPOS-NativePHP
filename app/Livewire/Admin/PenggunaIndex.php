@@ -63,6 +63,8 @@ class PenggunaIndex extends Component
 
     public function save(): void
     {
+        abort_unless(Auth::user()?->isAdmin(), 403);
+
         $emailUnique = Rule::unique('users', 'email');
         if ($this->isEditing && $this->editingId) {
             $emailUnique->ignore($this->editingId);
@@ -129,6 +131,8 @@ class PenggunaIndex extends Component
 
     public function delete(int $id): void
     {
+        abort_unless(Auth::user()?->isAdmin(), 403);
+
         $user = User::findOrFail($id);
 
         if ($user->id === Auth::id()) {

@@ -57,10 +57,13 @@ class PosIndex extends Component
      */
     public array $cart = [];
 
+    #[Locked]
     public float $subtotal = 0;
 
+    #[Locked]
     public float $totalDiskon = 0;
 
+    #[Locked]
     public float $grandTotal = 0;
 
     // Member & Poin Loyalitas
@@ -70,8 +73,10 @@ class PosIndex extends Component
 
     public bool $usePoints = false;
 
+    #[Locked]
     public int $poinDipakai = 0;
 
+    #[Locked]
     public float $potonganPoin = 0;
 
     public string $receiptPrintMode = 'struk';
@@ -83,6 +88,7 @@ class PosIndex extends Component
 
     public $nominalBayar = 0;
 
+    #[Locked]
     public float $kembalian = 0;
 
     // Midtrans QRIS Sandbox / Core API
@@ -421,9 +427,9 @@ class PosIndex extends Component
             $tierHarga = $pricing['tier'];
             $diskonPersen = $product->resolveEffectiveDiscount();
         } else {
-            $hargaSatuan = (float) $item['harga_satuan'];
-            $tierHarga = $item['tier_harga'] ?? null;
-            $diskonPersen = (float) $item['diskon'];
+            $this->removeItem($productId);
+
+            return;
         }
 
         $hargaSetelahDiskon = $hargaSatuan - ($hargaSatuan * ($diskonPersen / 100));
@@ -761,6 +767,7 @@ class PosIndex extends Component
             return;
         }
 
+        $this->calculateTotals();
         $bayar = (float) $this->nominalBayar;
 
         if ($this->paymentMethod === 'cash' && $bayar < $this->grandTotal) {
