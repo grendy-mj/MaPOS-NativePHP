@@ -16,13 +16,13 @@
         <!-- FORM PENGATURAN PROFIL TOKO (lg:col-span-7) -->
         <form wire:submit="save" class="lg:col-span-7 space-y-4">
 
-            <!-- Card: Logo Aplikasi -->
+            <!-- Card: Logo & Nama Aplikasi -->
             <div
                 class="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-xs p-4 space-y-3">
                 <div class="flex items-center gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">
                     <flux:icon name="photo" class="size-4 text-zinc-600 dark:text-zinc-400" />
                     <h2 class="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wide">
-                        Logo Aplikasi
+                        Logo &amp; Nama Aplikasi
                     </h2>
                 </div>
 
@@ -50,8 +50,7 @@
                             <p class="text-[11px] text-zinc-600 dark:text-zinc-400">Tampil di sidebar dan halaman login.
                                 Klik <strong>Simpan Profil Toko</strong> setelah memilih gambar.</p>
                             @if($currentLogoUrl || filled($currentLogoPath) || $logo)
-                                <flux:button type="button" wire:click="removeLogo"
-                                    variant="ghost" size="xs" icon="trash"
+                                <flux:button type="button" wire:click="removeLogo" variant="ghost" size="xs" icon="trash"
                                     class="text-rose-600 dark:text-rose-400 shrink-0">
                                     Hapus Logo
                                 </flux:button>
@@ -61,6 +60,26 @@
                             <p class="text-xs text-rose-600 dark:text-rose-400 font-mono">{{ $message }}</p>
                         @enderror
                     </div>
+                </div>
+
+                <div class="pt-3 border-t border-zinc-100 dark:border-zinc-800 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="pt-app-name" class="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                            Nama Aplikasi:
+                        </label>
+                        @if(filled($app_name))
+                            <flux:button type="button" wire:click="clearAppName" variant="ghost" size="xs" icon="trash"
+                                class="text-rose-600 dark:text-rose-400 shrink-0">
+                                Hapus Nama
+                            </flux:button>
+                        @endif
+                    </div>
+                    <input id="pt-app-name" type="text" wire:model="app_name" maxlength="60"
+                        placeholder="Kosongkan untuk menyembunyikan nama aplikasi"
+                        class="w-full py-1.5 px-3 text-sm rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-600 dark:focus-visible:ring-emerald-400 font-medium">
+                    @error('app_name')
+                        <p class="text-xs text-rose-600 dark:text-rose-400 font-mono">{{ $message }}</p>
+                    @enderror
                 </div>
             </div>
 

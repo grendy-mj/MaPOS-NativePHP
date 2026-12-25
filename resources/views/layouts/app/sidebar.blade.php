@@ -112,7 +112,8 @@
         <flux:spacer />
 
         <div class="px-3 py-2 text-xs text-zinc-600 dark:text-zinc-400">
-            <div class="font-semibold text-zinc-700 dark:text-zinc-300">MaPOS v1.1.2</div>
+            @php $sidebarAppName = \App\Models\StoreProfile::displayAppName(); @endphp
+            <div class="font-semibold text-zinc-700 dark:text-zinc-300 truncate">{{ $sidebarAppName ? $sidebarAppName.' v1.1.4' : 'v1.1.4' }}</div>
             <div>Peran: <span class="capitalize font-semibold text-emerald-700 dark:text-emerald-400">{{ auth()->user()->role?->label() ?? 'Pengguna' }}</span></div>
         </div>
 

@@ -27,6 +27,7 @@ test('store profile singleton defaults to valid initial values', function () {
 
     expect($profile)->not->toBeNull();
     expect($profile->nama_toko)->toBe('MAPOS MINIMARKET');
+    expect($profile->app_name)->toBe('MaPOS');
     expect($profile->ukuran_kertas)->toBe('58mm');
     expect($profile->kasir_max_refund)->toBe(50000);
 });
@@ -186,4 +187,59 @@ test('admin can save manual qris static payload and generate rp100 test qr', fun
     expect($profile->qris_enabled)->toBeTrue();
     expect($profile->qris_merchant_name)->toBe('MAPOS MART');
     expect($profile->qris_merchant_city)->toBe('BANDUNG');
+});
+
+test('admin can rename and clear app_name independently from nama_toko', function () {
+    $admin = User::where('role', UserRole::Admin)->first();
+
+    Livewire::actingAs($admin)
+        ->test(ProfilToko::class)
+        ->set('app_name', 'KasirKu POS')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $profile = StoreProfile::getProfile()->fresh();
+    expect($profile->app_name)->toBe('KasirKu POS');
+    expect($profile->nama_toko)->toBe('MAPOS MINIMARKET');
+
+    $this->actingAs($admin)
+        ->get(route('admin.profil-toko'))
+        ->assertOk()
+        ->assertSee('<title>Profil Toko - KasirKu POS</title>', false)
+        ->assertSee('KasirKu POS v1.1.4');
+
+    $this->app['auth']->logout();
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('KasirKu POS');
+
+    Livewire::actingAs($admin)
+        ->test(ProfilToko::class)
+        ->call('clearAppName')
+        ->assertHasNoErrors()
+        ->assertSet('app_name', '');
+
+    expect(StoreProfile::getProfile()->fresh()->app_name)->toBeNull();
+
+    $this->actingAs($admin)
+        ->get(route('admin.profil-toko'))
+        ->assertOk()
+        ->assertSee('<title>Profil Toko</title>', false)
+        ->assertDontSee('KasirKu POS v1.1.4')
+        ->assertDontSee('MaPOS v1.1.4')
+        ->assertSee('v1.1.4');
+
+    Livewire::actingAs($admin)
+        ->test(ProfilToko::class)
+        ->set('app_name', '   ')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('app_name', '');
+
+    expect(StoreProfile::getProfile()->fresh()->app_name)->toBeNull();
+
+    $this->actingAs($admin)
+        ->get(route('admin.profil-toko'))
+        ->assertOk()
+        ->assertSee('aria-label="'.config('app.name', 'MaPOS').'"', false);
 });

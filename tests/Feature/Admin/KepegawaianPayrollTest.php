@@ -210,9 +210,9 @@ test('kasir shift is locked to their own active employee identity', function () 
 });
 
 test('seeders create individual cashier accounts for Choerul and Raihaan and exclude admin from payroll', function () {
-    $admin = User::where('email', 'admin@mapos.test')->first();
-    $choerul = User::where('email', 'choerul@mapos.test')->first();
-    $raihaan = User::where('email', 'raihaan@mapos.test')->first();
+    $admin = User::where('email', 'admin@mapos.com')->first();
+    $choerul = User::where('email', 'choerul@mapos.com')->first();
+    $raihaan = User::where('email', 'raihaan@mapos.com')->first();
 
     expect($choerul)->not->toBeNull();
     expect($choerul->name)->toBe('Choerul Nuril Huda');

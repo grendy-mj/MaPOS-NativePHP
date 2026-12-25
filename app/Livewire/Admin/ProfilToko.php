@@ -20,6 +20,8 @@ class ProfilToko extends Component
 
     public string $nama_toko = '';
 
+    public string $app_name = '';
+
     public string $slogan = '';
 
     public string $alamat = '';
@@ -63,6 +65,7 @@ class ProfilToko extends Component
         $profile = StoreProfile::getProfile();
 
         $this->nama_toko = $profile->nama_toko ?? 'MAPOS MINIMARKET';
+        $this->app_name = (string) ($profile->app_name ?? '');
         $this->slogan = $profile->slogan ?? 'Sistem Kasir & Manajemen POS';
         $this->alamat = $profile->alamat ?? 'Jl. Soedirman No. 10';
         $this->telepon = $profile->telepon ?? '(085) 555-555-555';
@@ -84,6 +87,7 @@ class ProfilToko extends Component
     {
         return [
             'nama_toko' => ['required', 'string', 'max:100'],
+            'app_name' => ['nullable', 'string', 'max:60'],
             'slogan' => ['nullable', 'string', 'max:150'],
             'alamat' => ['nullable', 'string', 'max:500'],
             'telepon' => ['nullable', 'string', 'max:50'],
@@ -145,6 +149,7 @@ class ProfilToko extends Component
         return [
             'nama_toko.required' => 'Nama toko wajib diisi.',
             'nama_toko.max' => 'Nama toko maksimal 100 karakter.',
+            'app_name.max' => 'Nama aplikasi maksimal 60 karakter.',
             'ukuran_kertas.in' => 'Pilihan ukuran kertas harus 58mm atau 80mm.',
             'email.email' => 'Format alamat email tidak valid.',
             'kasir_max_refund.required' => 'Batas maksimal refund kasir wajib diisi.',
@@ -166,6 +171,7 @@ class ProfilToko extends Component
             : null;
 
         $profile = StoreProfile::getProfile();
+        $brandingChanged = false;
 
         if ($this->logo) {
             if ($profile->logo_path && str_starts_with($profile->logo_path, 'store-logos/') && Storage::disk('local')->exists($profile->logo_path)) {
@@ -176,9 +182,18 @@ class ProfilToko extends Component
             $validated['logo_path'] = $storedPath;
             $this->currentLogoPath = $storedPath;
             $this->logo = null;
+            $brandingChanged = true;
         }
 
         unset($validated['logo']);
+        $validated['app_name'] = filled($validated['app_name'] ?? null)
+            ? trim((string) $validated['app_name'])
+            : null;
+        if ($validated['app_name'] !== $profile->app_name) {
+            $brandingChanged = true;
+        }
+        $this->app_name = (string) ($validated['app_name'] ?? '');
+
         $validated['qris_static_payload'] = filled($validated['qris_static_payload'] ?? null)
             ? trim((string) $validated['qris_static_payload'])
             : null;
@@ -190,6 +205,10 @@ class ProfilToko extends Component
         try {
             Flux::toast(variant: 'success', text: 'Profil toko dan format struk berhasil diperbarui.');
         } catch (\Throwable) {
+        }
+
+        if ($brandingChanged) {
+            $this->redirect(route('admin.profil-toko'), navigate: true);
         }
     }
 
@@ -247,6 +266,21 @@ class ProfilToko extends Component
         }
     }
 
+    public function clearAppName(): void
+    {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
+        StoreProfile::getProfile()->update(['app_name' => null]);
+        $this->app_name = '';
+
+        try {
+            Flux::toast(variant: 'success', text: 'Nama aplikasi berhasil disembunyikan.');
+        } catch (\Throwable) {
+        }
+
+        $this->redirect(route('admin.profil-toko'), navigate: true);
+    }
+
     public function removeLogo(): void
     {
         abort_unless(auth()->user()?->isAdmin(), 403);
@@ -264,6 +298,8 @@ class ProfilToko extends Component
             Flux::toast(variant: 'success', text: 'Logo aplikasi berhasil dihapus.');
         } catch (\Throwable) {
         }
+
+        $this->redirect(route('admin.profil-toko'), navigate: true);
     }
 
     public function testEscPosPrint(EscPosReceiptService $escPos): void

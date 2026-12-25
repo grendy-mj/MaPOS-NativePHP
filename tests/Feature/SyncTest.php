@@ -1432,6 +1432,45 @@ class SyncTest extends TestCase
         $this->assertNull($profile->refresh()->logo_path);
     }
 
+    public function test_app_name_syncs_and_clears_across_devices(): void
+    {
+        config(['sync.api_token' => 'test-sync-token']);
+
+        $profile = StoreProfile::getProfile();
+        $profile->update([
+            'app_name' => 'KasirKu Sync',
+            'updated_at' => now()->subMinute(),
+        ]);
+
+        $catalogResponse = $this->withHeaders([
+            'Authorization' => 'Bearer test-sync-token',
+        ])->getJson('/api/sync/catalog');
+
+        $catalogResponse->assertOk();
+        $this->assertSame('KasirKu Sync', $catalogResponse->json('store_profile.app_name'));
+
+        $applier = app(SyncBatchApplier::class);
+        $applier->apply([
+            'store_profile' => [
+                'nama_toko' => $profile->nama_toko,
+                'app_name' => 'Outlet Beta',
+                'updated_at' => now()->toIso8601String(),
+            ],
+        ], allowPrivilegedSync: true);
+
+        $this->assertSame('Outlet Beta', $profile->refresh()->app_name);
+
+        $applier->apply([
+            'store_profile' => [
+                'nama_toko' => $profile->nama_toko,
+                'app_name' => null,
+                'updated_at' => now()->addMinute()->toIso8601String(),
+            ],
+        ], allowPrivilegedSync: true);
+
+        $this->assertNull($profile->refresh()->app_name);
+    }
+
     public function test_sync_batch_blocks_admin_escalation_and_store_profile_overwrite(): void
     {
         config(['sync.api_token' => 'test-sync-token']);
@@ -1480,6 +1519,7 @@ class SyncTest extends TestCase
             ],
             'store_profile' => [
                 'nama_toko' => 'HIJACKED STORE',
+                'app_name' => 'Hijacked App',
                 'qris_static_payload' => 'ATTACKER-QRIS',
                 'updated_at' => now()->toIso8601String(),
             ],
@@ -1489,5 +1529,6 @@ class SyncTest extends TestCase
         $this->assertSame(UserRole::Kasir, $kasir->refresh()->role);
         $this->assertDatabaseMissing('users', ['email' => 'rogue@mapos.com']);
         $this->assertSame('LEGIT-QRIS', $profile->refresh()->qris_static_payload);
+        $this->assertNotSame('Hijacked App', $profile->refresh()->app_name);
     }
 }

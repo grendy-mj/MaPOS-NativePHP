@@ -223,6 +223,9 @@ class SyncBatchApplier
                     $syncedLogoPath = $this->syncIncomingLogoPath($payload['store_profile'], $profile);
                     $this->saveSyncedRecord($profile, [
                         'nama_toko' => $payload['store_profile']['nama_toko'] ?? $profile->nama_toko,
+                        'app_name' => array_key_exists('app_name', $payload['store_profile'])
+                            ? (filled($payload['store_profile']['app_name']) ? trim((string) $payload['store_profile']['app_name']) : null)
+                            : $profile->app_name,
                         'slogan' => $payload['store_profile']['slogan'] ?? $profile->slogan,
                         'alamat' => $payload['store_profile']['alamat'] ?? $profile->alamat,
                         'telepon' => $payload['store_profile']['telepon'] ?? $profile->telepon,

@@ -235,7 +235,6 @@
                     class="w-full text-xs font-mono rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-zinc-900 dark:text-zinc-100" />
             </div>
 
-            <!-- Tombol Aksi -->
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                 <flux:button type="button" wire:click="$set('showCreateModal', false)" variant="ghost">
                     Batal

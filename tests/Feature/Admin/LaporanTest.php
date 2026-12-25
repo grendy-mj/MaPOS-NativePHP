@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Livewire\Admin\LaporanPenjualan;
 use App\Livewire\Admin\LaporanStok;
+use App\Models\Golongan;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -155,4 +156,30 @@ test('sales csv export neutralizes spreadsheet formula injection', function () {
 
     $csv = $response->effects['download']['content'] ?? '';
     expect(base64_decode($csv))->toContain("'=CMD|calc!A0");
+});
+
+test('stock csv export neutralizes spreadsheet formula injection', function () {
+    $admin = User::where('role', UserRole::Admin)->first();
+    $golongan = Golongan::first();
+
+    Product::create([
+        'golongan_id' => $golongan->id,
+        'kode_produk' => '=BADCODE',
+        'nama' => '+Dangerous Name',
+        'satuan' => 'pcs',
+        'harga_beli' => 1000,
+        'harga_retail' => 2000,
+        'stok_etalase' => 5,
+        'stok_gudang' => 0,
+        'stok' => 5,
+        'min_stok' => 1,
+    ]);
+
+    $response = Livewire::actingAs($admin)
+        ->test(LaporanStok::class)
+        ->call('exportCsv');
+
+    $decoded = base64_decode($response->effects['download']['content'] ?? '');
+    expect($decoded)->toContain("'=BADCODE");
+    expect($decoded)->toContain("'+Dangerous Name");
 });

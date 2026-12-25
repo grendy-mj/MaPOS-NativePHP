@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\StoreProfile;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
@@ -21,8 +22,22 @@ class NativeAppServiceProvider implements ProvidesPhpIni
         Menu::create();
 
         // 2. Buka jendela utama aplikasi desktop
+        $windowAppName = 'MaPOS';
+        try {
+            if (Schema::hasTable('store_profiles') && Schema::hasColumn('store_profiles', 'app_name')) {
+                $row = StoreProfile::query()->first(['app_name']);
+                if ($row !== null) {
+                    $rawName = trim((string) ($row->app_name ?? ''));
+                    $windowAppName = $rawName !== '' ? $rawName : null;
+                }
+            }
+        } catch (\Throwable) {
+            $windowAppName = 'MaPOS';
+        }
+        $windowTitle = $windowAppName !== null ? "{$windowAppName} - Manajemen POS v1.1.4" : 'POS v1.1.4';
+
         Window::open()
-            ->title('MaPOS - Manajemen POS v1.1.2')
+            ->title($windowTitle)
             ->width(1280)
             ->height(800)
             ->minWidth(1024)
@@ -32,7 +47,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
 
         // 3. Pastikan migrasi & seed awal hanya berjalan saat versi berubah atau DB baru dibuat
         try {
-            $appVersion = (string) config('nativephp.version', '1.1.2');
+            $appVersion = (string) config('nativephp.version', '1.1.4');
             $markerPath = storage_path('app/.desktop_boot_version');
             $needsBootSync = ! is_file($markerPath)
                 || trim((string) @file_get_contents($markerPath)) !== $appVersion

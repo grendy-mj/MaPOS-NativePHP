@@ -93,10 +93,10 @@ class LaporanStok extends Component
             foreach ($products as $p) {
                 $status = $p->stok <= 0 ? 'HABIS' : ($p->stok <= $p->min_stok ? 'MENIPIS' : 'AMAN');
                 fputcsv($out, [
-                    $p->kode_produk,
-                    $p->nama,
-                    $p->golongan?->nama_golongan ?? '-',
-                    $p->satuan,
+                    $this->sanitizeCsvCell($p->kode_produk),
+                    $this->sanitizeCsvCell($p->nama),
+                    $this->sanitizeCsvCell($p->golongan?->nama_golongan ?? '-'),
+                    $this->sanitizeCsvCell($p->satuan),
                     (float) $p->harga_beli,
                     (float) $p->harga_retail,
                     $p->stok_etalase,
@@ -112,6 +112,16 @@ class LaporanStok extends Component
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    protected function sanitizeCsvCell(mixed $value): string
+    {
+        $str = (string) $value;
+        if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$str;
+        }
+
+        return $str;
     }
 
     public function render()

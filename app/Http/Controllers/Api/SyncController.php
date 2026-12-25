@@ -24,7 +24,7 @@ class SyncController extends Controller
             'message' => 'MaPOS Sync Server is online.',
             'server_time' => now()->toIso8601String(),
             'app_name' => config('app.name'),
-            'app_version' => config('nativephp.version', '1.1.2'),
+            'app_version' => config('nativephp.version', '1.1.4'),
         ]);
     }
 

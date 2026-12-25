@@ -11,6 +11,7 @@ use Illuminate\Support\Once;
 /**
  * @property int $id
  * @property string $nama_toko
+ * @property string|null $app_name
  * @property string|null $slogan
  * @property string|null $alamat
  * @property string|null $telepon
@@ -39,6 +40,7 @@ class StoreProfile extends Model
 
     protected $fillable = [
         'nama_toko',
+        'app_name',
         'slogan',
         'alamat',
         'telepon',
@@ -177,6 +179,18 @@ class StoreProfile extends Model
         }
     }
 
+    public static function displayAppName(): ?string
+    {
+        try {
+            $profile = static::getProfile();
+            $name = trim((string) ($profile->app_name ?? ''));
+
+            return $name !== '' ? $name : null;
+        } catch (\Throwable) {
+            return config('app.name', 'MaPOS');
+        }
+    }
+
     /**
      * Dapatkan instance profil toko tunggal. Jika belum ada di database,
      * buat record default standar retail MaPOS secara otomatis.
@@ -185,6 +199,7 @@ class StoreProfile extends Model
     {
         $resolver = fn (): self => static::firstOrCreate([], [
             'nama_toko' => 'MAPOS MINIMARKET',
+            'app_name' => 'MaPOS',
             'slogan' => 'Sistem Kasir & Manajemen POS',
             'alamat' => 'Jl. Soedirman No. 10',
             'telepon' => '(085) 555-555-555',

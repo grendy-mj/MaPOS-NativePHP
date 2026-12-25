@@ -1,6 +1,6 @@
 ; Inno Setup Script for MaPOS Desktop (NativePHP / Electron Edition)
 #define MyAppName "MaPOS"
-#define MyAppVersion "1.1.2"
+#define MyAppVersion "1.1.4"
 #define MyAppPublisher "Grendot"
 #define MyAppExeName "mapos.exe"
 

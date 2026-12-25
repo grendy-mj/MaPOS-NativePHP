@@ -306,6 +306,25 @@ if (-not $utilsSource.Contains("type: 'notify-laravel-failed'")) {
     }
     $utilsSource = $utilsSource.Replace($oldNotifyCatch, $newNotifyCatch)
 }
+$oldNotifyTry = @'
+    try {
+        await axios.post(`http://127.0.0.1:${state.phpPort}/_native/api/${endpoint}`, data, {
+'@
+$newNotifyTry = @'
+    if (state.phpPort === null) {
+        return;
+    }
+
+    try {
+        await axios.post(`http://127.0.0.1:${state.phpPort}/_native/api/${endpoint}`, data, {
+'@
+$oldNotifyTry = $oldNotifyTry.Replace("`r`n", "`n").TrimEnd("`n")
+$newNotifyTry = $newNotifyTry.Replace("`r`n", "`n").TrimEnd("`n")
+if (-not $utilsSource.Contains("if (state.phpPort === null) {`n        return;`n    }`n`n    try {")) {
+    if ($utilsSource.Contains($oldNotifyTry)) {
+        $utilsSource = $utilsSource.Replace($oldNotifyTry, $newNotifyTry)
+    }
+}
 
 $oldDeepLinkCall = '        this.setDeepLinkHandler(config);'
 $newDeepLinkCall = @'
